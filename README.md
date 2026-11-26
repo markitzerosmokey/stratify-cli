@@ -11,7 +11,7 @@
   1. **Agent-first CLI** (`list`, `schema`, score subcommands, `--json`, `--compact`, `--select`, stdin `--input -`, typed exit codes `0` / `2` / `1`) + `skill/SKILL.md`.
   2. **Symmetric read-only MCP server** (`stratify mcp`) over stdio JSON-RPC 2.0 with `readOnlyHint: true`.
 
-## Supported Scores (V1 — US Units Only)
+## Supported Scores (V1)
 
 | ID | Score | Formula / Source | Range |
 | :--- | :--- | :--- | :---: |
@@ -20,7 +20,7 @@
 | `meld-na` | **MELD-Na** | OPTN/UNOS 2016; Kim et al. (*NEJM* 2008, PMID `18768945`) | 6–40 |
 | `meld3` | **MELD 3.0** | OPTN 2023; Kim et al. (*Gastroenterology* 2021, PMID `34481845`) | 6–40 |
 
-> **Units & Hard-Stop Safety:** V1 uses **US laboratory units** (`bilirubin` mg/dL, `creatinine` mg/dL, `sodium` mEq/L, `albumin` g/dL). **Clinical inputs are never defaulted**—every field (including booleans like `dialysis` and comorbidities) must be explicitly provided. Missing or `null` data triggers a hard stop (exit code `2` / MCP `isError: true`) with a structured `missing_fields` payload listing every required field.
+> **Unit-Tagged Labs & Hard-Stop Safety:** Every lab measurement MUST carry an explicit unit tag (`mg/dL` or `umol/L`/`µmol/L` for bilirubin & creatinine; `mEq/L` or `mmol/L` for sodium; `g/dL` or `g/L` for albumin) and is converted internally to canonical **US clinical units** (`mg/dL`, `mEq/L`, `g/dL`). Bare untagged numbers, missing fields (including booleans), and implausible physiologic values trigger an immediate hard stop (exit code `2` / MCP `isError: true`) before any math runs.
 
 ---
 
@@ -38,8 +38,11 @@ stratify --version
 stratify list
 stratify schema meld3
 
-# Human-readable physician output (default)
-stratify meld3 --sex female --bilirubin 2.4 --inr 1.6 --creatinine 1.8 --sodium 131 --albumin 2.8 --dialysis false
+# Human-readable physician output (US units)
+stratify meld3 --sex female --bilirubin 2.4mg/dL --inr 1.6 --creatinine 1.8mg/dL --sodium 131mEq/L --albumin 2.8g/dL --dialysis false
+
+# Equivalent SI units (converted internally to canonical US units, with audit note)
+stratify meld3 --sex female --bilirubin 41.05umol/L --inr 1.6 --creatinine 159.12umol/L --sodium 131mmol/L --albumin 28g/L --dialysis false
 
 # Token-efficient compact JSON for AI agents
 stratify heart --history moderate --ecg non-specific --age 58 --risk-factors 2 --atherosclerotic-disease false --troponin mild --compact
@@ -50,8 +53,8 @@ stratify chadsvasc --age 72 --sex female --chf false --hypertension true --diabe
 # Project specific fields only
 stratify chadsvasc --age 72 --sex female --chf false --hypertension true --diabetes true --stroke false --vascular false --select score,risk_tier,risk_estimate
 
-# Pipe JSON on stdin (same schema as MCP tools)
-echo '{"bilirubin_mg_dl":4.0,"inr":2.0,"creatinine_mg_dl":1.2,"sodium_meq_l":128.0,"dialysis":true}' \
+# Pipe unit-tagged JSON on stdin (same schema as MCP tools)
+echo '{"bilirubin":{"value":4.0,"unit":"mg/dL"},"inr":2.0,"creatinine":{"value":1.2,"unit":"mg/dL"},"sodium":{"value":128.0,"unit":"mEq/L"},"dialysis":true}' \
   | stratify meld-na --input - --compact
 ```
 

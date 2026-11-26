@@ -90,7 +90,7 @@ fn handle_initialize(id: &Value, params: &Value) -> Value {
                 "name": "stratify",
                 "version": env!("CARGO_PKG_VERSION")
             },
-            "instructions": "Deterministic internal medicine risk stratification calculators (CHA2DS2-VASc, HEART, MELD-Na, MELD 3.0). All lab inputs require US units (mg/dL, mEq/L, g/dL). Clinical fields are NEVER defaulted: if any required field is missing from the patient record, ask the clinician rather than guessing false or zero. Always include the returned score, formula version, and clinical disclaimer when citing results."
+            "instructions": "Deterministic internal medicine risk stratification calculators (CHA2DS2-VASc, HEART, MELD-Na, MELD 3.0). Every lab input must be unit-tagged ({ value, unit }, e.g., mg/dL or umol/L, g/dL or g/L, mEq/L or mmol/L) and is converted internally to canonical US units. Clinical fields are NEVER defaulted: if any required field is missing from the patient record, ask the clinician rather than guessing false or zero. Always include the returned score, formula version, and clinical disclaimer when citing results."
         }),
     )
 }
@@ -230,7 +230,7 @@ mod tests {
             r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}"#,
             r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
             r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
-            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"calculate_meld3","arguments":{"sex":"female","bilirubin_mg_dl":2.4,"inr":1.6,"creatinine_mg_dl":1.8,"sodium_meq_l":131.0,"albumin_g_dl":2.8,"dialysis":false}}}"#,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"calculate_meld3","arguments":{"sex":"female","bilirubin":{"value":2.4,"unit":"mg/dL"},"inr":1.6,"creatinine":{"value":1.8,"unit":"mg/dL"},"sodium":{"value":131.0,"unit":"mEq/L"},"albumin":{"value":2.8,"unit":"g/dL"},"dialysis":false}}}"#,
         ]);
 
         // Notification produces no response, so 3 responses for 4 messages.

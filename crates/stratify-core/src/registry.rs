@@ -21,6 +21,8 @@ pub struct ScoreInfo {
 pub struct RequiredField {
     pub field: &'static str,
     pub expected: &'static str,
+    /// True when the field must be a unit-tagged `{ "value": <number>, "unit": "<unit>" }` object.
+    pub unit_tagged: bool,
 }
 
 const CATALOG: &[ScoreInfo] = &[
@@ -45,16 +47,16 @@ const CATALOG: &[ScoreInfo] = &[
         name: "MELD-Na",
         category: "Hepatology",
         formula_version: "OPTN/UNOS 2016",
-        summary: "90-day mortality risk in end-stage liver disease using bilirubin, INR, creatinine, sodium, and dialysis status (6-40).",
-        units_note: "US units: bilirubin mg/dL, creatinine mg/dL, sodium mEq/L, INR ratio, explicit dialysis boolean.",
+        summary: "90-day mortality risk in end-stage liver disease using unit-tagged bilirubin, INR, creatinine, sodium, and dialysis status (6-40).",
+        units_note: "Unit-tagged labs converted to canonical US units: bilirubin (mg/dL|umol/L), creatinine (mg/dL|umol/L), sodium (mEq/L|mmol/L), INR ratio, explicit dialysis boolean.",
     },
     ScoreInfo {
         id: "meld3",
         name: "MELD 3.0",
         category: "Hepatology",
         formula_version: "OPTN 2023 / Kim et al. 2021",
-        summary: "Current OPTN liver mortality score incorporating sex, bilirubin, sodium, INR, creatinine, albumin, and dialysis status (6-40).",
-        units_note: "US units: bilirubin mg/dL, creatinine mg/dL, sodium mEq/L, albumin g/dL, INR ratio, explicit dialysis boolean.",
+        summary: "Current OPTN liver mortality score incorporating sex and unit-tagged bilirubin, sodium, INR, creatinine, albumin, and dialysis status (6-40).",
+        units_note: "Unit-tagged labs converted to canonical US units: bilirubin (mg/dL|umol/L), creatinine (mg/dL|umol/L), sodium (mEq/L|mmol/L), albumin (g/dL|g/L), INR ratio, explicit dialysis boolean.",
     },
 ];
 
@@ -62,30 +64,37 @@ const CHADSVASC_REQUIRED: &[RequiredField] = &[
     RequiredField {
         field: "age",
         expected: "integer (18..=120 years)",
+        unit_tagged: false,
     },
     RequiredField {
         field: "sex",
         expected: "string ('male' | 'female')",
+        unit_tagged: false,
     },
     RequiredField {
         field: "chf",
         expected: "boolean (true | false)",
+        unit_tagged: false,
     },
     RequiredField {
         field: "hypertension",
         expected: "boolean (true | false)",
+        unit_tagged: false,
     },
     RequiredField {
         field: "diabetes",
         expected: "boolean (true | false)",
+        unit_tagged: false,
     },
     RequiredField {
         field: "stroke_tia_thromboembolism",
         expected: "boolean (true | false)",
+        unit_tagged: false,
     },
     RequiredField {
         field: "vascular_disease",
         expected: "boolean (true | false)",
+        unit_tagged: false,
     },
 ];
 
@@ -93,49 +102,60 @@ const HEART_REQUIRED: &[RequiredField] = &[
     RequiredField {
         field: "history",
         expected: "enum ('slightly_suspicious' | 'moderately_suspicious' | 'highly_suspicious')",
+        unit_tagged: false,
     },
     RequiredField {
         field: "ecg",
         expected: "enum ('normal' | 'non_specific_repolarization' | 'significant_st_deviation')",
+        unit_tagged: false,
     },
     RequiredField {
         field: "age",
         expected: "integer (18..=120 years)",
+        unit_tagged: false,
     },
     RequiredField {
         field: "risk_factors",
         expected: "integer (0..=6 traditional cardiovascular risk factors)",
+        unit_tagged: false,
     },
     RequiredField {
         field: "atherosclerotic_disease",
         expected: "boolean (true | false; prior MI, PCI/CABG, CVA/TIA, or PAD)",
+        unit_tagged: false,
     },
     RequiredField {
         field: "troponin",
         expected: "enum ('normal' | 'mildly_elevated' | 'markedly_elevated')",
+        unit_tagged: false,
     },
 ];
 
 const MELD_NA_REQUIRED: &[RequiredField] = &[
     RequiredField {
-        field: "bilirubin_mg_dl",
-        expected: "number (0.1..=80.0 mg/dL, US units)",
+        field: "bilirubin",
+        expected: "{ value: number, unit: 'mg/dL' | 'umol/L' } (canonical US: 0.1..=80.0 mg/dL)",
+        unit_tagged: true,
     },
     RequiredField {
         field: "inr",
         expected: "number (0.5..=20.0 ratio)",
+        unit_tagged: false,
     },
     RequiredField {
-        field: "creatinine_mg_dl",
-        expected: "number (0.1..=30.0 mg/dL, US units)",
+        field: "creatinine",
+        expected: "{ value: number, unit: 'mg/dL' | 'umol/L' } (canonical US: 0.1..=30.0 mg/dL)",
+        unit_tagged: true,
     },
     RequiredField {
-        field: "sodium_meq_l",
-        expected: "number (95.0..=195.0 mEq/L)",
+        field: "sodium",
+        expected: "{ value: number, unit: 'mEq/L' | 'mmol/L' } (canonical US: 95.0..=195.0 mEq/L)",
+        unit_tagged: true,
     },
     RequiredField {
         field: "dialysis",
         expected: "boolean (true | false; >=2 dialysis sessions or >=24h CVVHD in past 7 days)",
+        unit_tagged: false,
     },
 ];
 
@@ -143,30 +163,37 @@ const MELD3_REQUIRED: &[RequiredField] = &[
     RequiredField {
         field: "sex",
         expected: "string ('male' | 'female')",
+        unit_tagged: false,
     },
     RequiredField {
-        field: "bilirubin_mg_dl",
-        expected: "number (0.1..=80.0 mg/dL, US units)",
+        field: "bilirubin",
+        expected: "{ value: number, unit: 'mg/dL' | 'umol/L' } (canonical US: 0.1..=80.0 mg/dL)",
+        unit_tagged: true,
     },
     RequiredField {
         field: "inr",
         expected: "number (0.5..=20.0 ratio)",
+        unit_tagged: false,
     },
     RequiredField {
-        field: "creatinine_mg_dl",
-        expected: "number (0.1..=30.0 mg/dL, US units)",
+        field: "creatinine",
+        expected: "{ value: number, unit: 'mg/dL' | 'umol/L' } (canonical US: 0.1..=30.0 mg/dL)",
+        unit_tagged: true,
     },
     RequiredField {
-        field: "sodium_meq_l",
-        expected: "number (95.0..=195.0 mEq/L)",
+        field: "sodium",
+        expected: "{ value: number, unit: 'mEq/L' | 'mmol/L' } (canonical US: 95.0..=195.0 mEq/L)",
+        unit_tagged: true,
     },
     RequiredField {
-        field: "albumin_g_dl",
-        expected: "number (0.5..=7.0 g/dL, US units)",
+        field: "albumin",
+        expected: "{ value: number, unit: 'g/dL' | 'g/L' } (canonical US: 0.5..=7.0 g/dL)",
+        unit_tagged: true,
     },
     RequiredField {
         field: "dialysis",
         expected: "boolean (true | false; >=2 dialysis sessions or >=24h CVVHD in past 7 days)",
+        unit_tagged: false,
     },
 ];
 
@@ -212,9 +239,8 @@ pub fn input_schema(score_id: &str) -> Result<Value, StratifyError> {
     })
 }
 
-/// Checks that a JSON payload is an object containing every required non-null field for `score_id`.
-///
-/// Returns a structured `StratifyError::MissingFields` listing all omitted or null fields at once.
+/// Checks that a JSON payload is an object containing every required non-null field for `score_id`,
+/// including explicit `{ "value", "unit" }` subfields for unit-tagged lab measurements.
 pub fn check_required_json_fields(score_id: &str, payload: &Value) -> Result<(), StratifyError> {
     let required = required_fields(score_id)?;
     let Some(obj) = payload.as_object() else {
@@ -226,14 +252,40 @@ pub fn check_required_json_fields(score_id: &str, payload: &Value) -> Result<(),
         ));
     };
 
-    let missing: Vec<MissingFieldSpec> = required
-        .iter()
-        .filter(|spec| matches!(obj.get(spec.field), None | Some(Value::Null)))
-        .map(|spec| MissingFieldSpec {
-            field: spec.field.to_string(),
-            expected: spec.expected.to_string(),
-        })
-        .collect();
+    let mut missing = Vec::new();
+    for spec in required {
+        match obj.get(spec.field) {
+            None | Some(Value::Null) => {
+                missing.push(MissingFieldSpec {
+                    field: spec.field.to_string(),
+                    expected: spec.expected.to_string(),
+                });
+            }
+            Some(val) if spec.unit_tagged => {
+                let Some(lab_obj) = val.as_object() else {
+                    return Err(StratifyError::invalid_input(
+                        spec.field,
+                        val.to_string(),
+                        spec.expected,
+                        "lab values must be unit-tagged objects ({ \"value\", \"unit\" }); bare untagged numbers are rejected",
+                    ));
+                };
+                if matches!(lab_obj.get("value"), None | Some(Value::Null)) {
+                    missing.push(MissingFieldSpec {
+                        field: format!("{}.value", spec.field),
+                        expected: format!("numeric value for {}", spec.expected),
+                    });
+                }
+                if matches!(lab_obj.get("unit"), None | Some(Value::Null)) {
+                    missing.push(MissingFieldSpec {
+                        field: format!("{}.unit", spec.field),
+                        expected: format!("explicit unit tag for {}", spec.expected),
+                    });
+                }
+            }
+            Some(_) => {}
+        }
+    }
 
     if !missing.is_empty() {
         return Err(StratifyError::missing_fields(score_id, missing));
@@ -244,7 +296,7 @@ pub fn check_required_json_fields(score_id: &str, payload: &Value) -> Result<(),
 
 /// Dispatches a pure score calculation directly from a JSON object payload.
 ///
-/// Hard-stops with `StratifyError::MissingFields` if any required clinical input is absent or null.
+/// Hard-stops with `StratifyError::MissingFields` if any required clinical input or unit tag is absent.
 pub fn calculate_from_json(score_id: &str, payload: Value) -> Result<ScoreResult, StratifyError> {
     check_required_json_fields(score_id, &payload)?;
 
@@ -315,14 +367,12 @@ mod tests {
             assert_eq!(schema["type"], "object");
             let props = schema["properties"].as_object().unwrap();
             let req = schema["required"].as_array().unwrap();
-            // Every single schema property must be required (zero silent defaults).
             assert_eq!(
                 req.len(),
                 props.len(),
                 "score '{}' has optional/defaulted fields in JSON schema",
                 info.id
             );
-            // Required fields table must stay in 1:1 sync with the struct properties.
             let table = required_fields(info.id).unwrap();
             assert_eq!(table.len(), props.len());
             for item in table {
@@ -332,7 +382,6 @@ mod tests {
                     item.field,
                     info.id
                 );
-                // Every numeric/integer clinical property must declare explicit JSON Schema bounds.
                 let prop = &props[item.field];
                 if matches!(prop["type"].as_str(), Some("number" | "integer")) {
                     assert!(
@@ -347,12 +396,12 @@ mod tests {
     }
 
     #[test]
-    fn missing_or_null_fields_hard_stop_with_all_missing_listed() {
+    fn missing_or_null_fields_including_unit_subfields_hard_stop() {
         let err = calculate_from_json(
             "meld3",
             json!({
                 "sex": "female",
-                "bilirubin_mg_dl": 2.4,
+                "bilirubin": { "value": 2.4 },
                 "inr": null
             }),
         )
@@ -367,10 +416,11 @@ mod tests {
             assert_eq!(
                 names,
                 vec![
+                    "bilirubin.unit",
                     "inr",
-                    "creatinine_mg_dl",
-                    "sodium_meq_l",
-                    "albumin_g_dl",
+                    "creatinine",
+                    "sodium",
+                    "albumin",
                     "dialysis"
                 ]
             );
@@ -378,15 +428,34 @@ mod tests {
     }
 
     #[test]
-    fn omitted_boolean_fields_never_default_to_false() {
-        // Omitting dialysis on meld-na must hard-stop, never default to false.
+    fn bare_untagged_lab_number_in_json_is_rejected() {
         let err = calculate_from_json(
             "meld-na",
             json!({
-                "bilirubin_mg_dl": 2.0,
+                "bilirubin": 2.4,
                 "inr": 1.4,
-                "creatinine_mg_dl": 1.2,
-                "sodium_meq_l": 135.0
+                "creatinine": { "value": 1.2, "unit": "mg/dL" },
+                "sodium": { "value": 135.0, "unit": "mEq/L" },
+                "dialysis": false
+            }),
+        )
+        .unwrap_err();
+
+        assert!(matches!(
+            err,
+            StratifyError::InvalidInput { ref field, .. } if field == "bilirubin"
+        ));
+    }
+
+    #[test]
+    fn omitted_boolean_fields_never_default_to_false() {
+        let err = calculate_from_json(
+            "meld-na",
+            json!({
+                "bilirubin": { "value": 2.0, "unit": "mg/dL" },
+                "inr": 1.4,
+                "creatinine": { "value": 1.2, "unit": "mg/dL" },
+                "sodium": { "value": 135.0, "unit": "mEq/L" }
             }),
         )
         .unwrap_err();
@@ -407,20 +476,35 @@ mod tests {
     }
 
     #[test]
-    fn calculate_from_json_dispatches_meld3() {
-        let res = calculate_from_json(
+    fn calculate_from_json_dispatches_meld3_in_us_and_si_units() {
+        let us = calculate_from_json(
             "meld3",
             json!({
                 "sex": "female",
-                "bilirubin_mg_dl": 2.4,
+                "bilirubin": { "value": 2.4, "unit": "mg/dL" },
                 "inr": 1.6,
-                "creatinine_mg_dl": 1.8,
-                "sodium_meq_l": 131.0,
-                "albumin_g_dl": 2.8,
+                "creatinine": { "value": 1.8, "unit": "mg/dL" },
+                "sodium": { "value": 131.0, "unit": "mEq/L" },
+                "albumin": { "value": 2.8, "unit": "g/dL" },
                 "dialysis": false
             }),
         )
         .unwrap();
-        assert_eq!(res.score, 26.0);
+        let si = calculate_from_json(
+            "meld3",
+            json!({
+                "sex": "female",
+                "bilirubin": { "value": 41.05, "unit": "µmol/L" },
+                "inr": 1.6,
+                "creatinine": { "value": 159.12, "unit": "umol/L" },
+                "sodium": { "value": 131.0, "unit": "mmol/L" },
+                "albumin": { "value": 28.0, "unit": "g/L" },
+                "dialysis": false
+            }),
+        )
+        .unwrap();
+        assert_eq!(us.score, 26.0);
+        assert_eq!(si.score, 26.0);
+        assert_eq!(us.raw_score, si.raw_score);
     }
 }

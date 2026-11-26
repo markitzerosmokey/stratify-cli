@@ -66,11 +66,11 @@ fn run(command: Command, mode: &OutputMode) -> Result<String, AppError> {
                 .map_err(|e| AppError::Io(format!("failed to serialize schema: {e}")))
         }
         Command::ChadsVasc(args) => {
-            let payload = resolve_payload(args.input.as_deref(), || args.to_payload())?;
+            let payload = resolve_payload(args.input.as_deref(), || Ok(args.to_payload()))?;
             run_score("chadsvasc", payload, mode)
         }
         Command::Heart(args) => {
-            let payload = resolve_payload(args.input.as_deref(), || args.to_payload())?;
+            let payload = resolve_payload(args.input.as_deref(), || Ok(args.to_payload()))?;
             run_score("heart", payload, mode)
         }
         Command::MeldNa(args) => {
@@ -87,13 +87,13 @@ fn run(command: Command, mode: &OutputMode) -> Result<String, AppError> {
 
 fn resolve_payload(
     input_source: Option<&str>,
-    from_flags: impl FnOnce() -> Value,
+    from_flags: impl FnOnce() -> Result<Value, StratifyError>,
 ) -> Result<Value, AppError> {
     if let Some(source) = input_source {
         let raw = read_input_source(source)?;
         serde_json::from_str::<Value>(&raw).map_err(|e| AppError::InputParse(e.to_string()))
     } else {
-        Ok(from_flags())
+        from_flags().map_err(AppError::Validation)
     }
 }
 

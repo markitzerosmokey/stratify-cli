@@ -1,7 +1,7 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Map, Value, json};
-use stratify_core::Sex;
 use stratify_core::scores::heart::{EcgFinding, HistorySuspicion, TroponinLevel};
+use stratify_core::{Albumin, Bilirubin, Creatinine, Sex, Sodium, StratifyError};
 
 /// Fast, deterministic internal medicine risk stratification CLI and MCP server.
 #[derive(Debug, Parser)]
@@ -10,7 +10,8 @@ use stratify_core::scores::heart::{EcgFinding, HistorySuspicion, TroponinLevel};
     version,
     about = "Fast, deterministic internal medicine risk stratification scores for clinicians and AI agents",
     long_about = "Fast, deterministic internal medicine risk stratification scores for clinicians and AI agents.\n\n\
-                  All laboratory values use US units (mg/dL, mEq/L, g/dL).\n\
+                  Every laboratory value MUST carry an explicit unit tag (e.g., 2.4mg/dL, 41.05umol/L, 131mEq/L, 28g/L),\n\
+                  converted internally to canonical US units (mg/dL, mEq/L, g/dL).\n\
                   Clinical inputs are NEVER defaulted: every required field (including booleans) must be explicitly provided.\n\
                   Exit codes: 0 = success, 2 = missing/invalid clinical input or bad JSON, 1 = internal/IO error."
 )]
@@ -293,44 +294,45 @@ pub struct MeldNaArgs {
     #[arg(long, value_name = "PATH|-")]
     pub input: Option<String>,
 
-    /// Total serum bilirubin in mg/dL (US units; plausible 0.1-80.0; floored at 1.0).
-    #[arg(long, alias = "bilirubin-mg-dl", allow_hyphen_values = true)]
-    pub bilirubin: Option<f64>,
+    /// Total serum bilirubin with explicit unit (e.g., 2.4mg/dL or 41.05umol/L).
+    #[arg(long, value_name = "VAL+UNIT", allow_hyphen_values = true)]
+    pub bilirubin: Option<String>,
 
     /// International Normalized Ratio (plausible 0.5-20.0; floored at 1.0).
     #[arg(long, allow_hyphen_values = true)]
     pub inr: Option<f64>,
 
-    /// Serum creatinine in mg/dL (US units; plausible 0.1-30.0; clamped 1.0-4.0 or 4.0 on dialysis).
-    #[arg(long, alias = "creatinine-mg-dl", allow_hyphen_values = true)]
-    pub creatinine: Option<f64>,
+    /// Serum creatinine with explicit unit (e.g., 1.8mg/dL or 159.1umol/L).
+    #[arg(long, value_name = "VAL+UNIT", allow_hyphen_values = true)]
+    pub creatinine: Option<String>,
 
-    /// Serum sodium in mEq/L (plausible 95-195; clamped 125-137).
-    #[arg(long, alias = "sodium-meq-l", allow_hyphen_values = true)]
-    pub sodium: Option<f64>,
+    /// Serum sodium with explicit unit (e.g., 131mEq/L or 131mmol/L).
+    #[arg(long, value_name = "VAL+UNIT", allow_hyphen_values = true)]
+    pub sodium: Option<String>,
 
-    /// Dialysis >=2 times in past 7 days or CVVHD >=24h (sets Cr=4.0). Required: true|false.
+    /// Dialysis >=2 times in past 7 days or CVVHD >=24h (sets Cr=4.0 mg/dL). Required: true|false.
     #[arg(long, value_name = "BOOL")]
     pub dialysis: Option<bool>,
 }
 
 impl MeldNaArgs {
-    pub fn to_payload(&self) -> Value {
+    pub fn to_payload(&self) -> Result<Value, StratifyError> {
         let mut map = Map::new();
-        insert_opt(
-            &mut map,
-            "bilirubin_mg_dl",
-            self.bilirubin.map(|v| json!(v)),
-        );
+        if let Some(raw) = &self.bilirubin {
+            let parsed = Bilirubin::parse_tagged(raw)?;
+            map.insert("bilirubin".to_string(), json!(parsed));
+        }
         insert_opt(&mut map, "inr", self.inr.map(|v| json!(v)));
-        insert_opt(
-            &mut map,
-            "creatinine_mg_dl",
-            self.creatinine.map(|v| json!(v)),
-        );
-        insert_opt(&mut map, "sodium_meq_l", self.sodium.map(|v| json!(v)));
+        if let Some(raw) = &self.creatinine {
+            let parsed = Creatinine::parse_tagged(raw)?;
+            map.insert("creatinine".to_string(), json!(parsed));
+        }
+        if let Some(raw) = &self.sodium {
+            let parsed = Sodium::parse_tagged(raw)?;
+            map.insert("sodium".to_string(), json!(parsed));
+        }
         insert_opt(&mut map, "dialysis", self.dialysis.map(|v| json!(v)));
-        Value::Object(map)
+        Ok(Value::Object(map))
     }
 }
 
@@ -344,50 +346,54 @@ pub struct Meld3Args {
     #[arg(long, value_enum)]
     pub sex: Option<SexArg>,
 
-    /// Total serum bilirubin in mg/dL (US units; plausible 0.1-80.0; floored at 1.0).
-    #[arg(long, alias = "bilirubin-mg-dl", allow_hyphen_values = true)]
-    pub bilirubin: Option<f64>,
+    /// Total serum bilirubin with explicit unit (e.g., 2.4mg/dL or 41.05umol/L).
+    #[arg(long, value_name = "VAL+UNIT", allow_hyphen_values = true)]
+    pub bilirubin: Option<String>,
 
     /// International Normalized Ratio (plausible 0.5-20.0; floored at 1.0).
     #[arg(long, allow_hyphen_values = true)]
     pub inr: Option<f64>,
 
-    /// Serum creatinine in mg/dL (US units; plausible 0.1-30.0; clamped 1.0-3.0 or 3.0 on dialysis).
-    #[arg(long, alias = "creatinine-mg-dl", allow_hyphen_values = true)]
-    pub creatinine: Option<f64>,
+    /// Serum creatinine with explicit unit (e.g., 1.8mg/dL or 159.1umol/L).
+    #[arg(long, value_name = "VAL+UNIT", allow_hyphen_values = true)]
+    pub creatinine: Option<String>,
 
-    /// Serum sodium in mEq/L (plausible 95-195; clamped 125-137).
-    #[arg(long, alias = "sodium-meq-l", allow_hyphen_values = true)]
-    pub sodium: Option<f64>,
+    /// Serum sodium with explicit unit (e.g., 131mEq/L or 131mmol/L).
+    #[arg(long, value_name = "VAL+UNIT", allow_hyphen_values = true)]
+    pub sodium: Option<String>,
 
-    /// Serum albumin in g/dL (US units; plausible 0.5-7.0; clamped 1.5-3.5).
-    #[arg(long, alias = "albumin-g-dl", allow_hyphen_values = true)]
-    pub albumin: Option<f64>,
+    /// Serum albumin with explicit unit (e.g., 2.8g/dL or 28g/L).
+    #[arg(long, value_name = "VAL+UNIT", allow_hyphen_values = true)]
+    pub albumin: Option<String>,
 
-    /// Dialysis >=2 times in past 7 days or CVVHD >=24h (sets Cr=3.0). Required: true|false.
+    /// Dialysis >=2 times in past 7 days or CVVHD >=24h (sets Cr=3.0 mg/dL). Required: true|false.
     #[arg(long, value_name = "BOOL")]
     pub dialysis: Option<bool>,
 }
 
 impl Meld3Args {
-    pub fn to_payload(&self) -> Value {
+    pub fn to_payload(&self) -> Result<Value, StratifyError> {
         let mut map = Map::new();
         insert_opt(&mut map, "sex", self.sex.map(|v| json!(Sex::from(v))));
-        insert_opt(
-            &mut map,
-            "bilirubin_mg_dl",
-            self.bilirubin.map(|v| json!(v)),
-        );
+        if let Some(raw) = &self.bilirubin {
+            let parsed = Bilirubin::parse_tagged(raw)?;
+            map.insert("bilirubin".to_string(), json!(parsed));
+        }
         insert_opt(&mut map, "inr", self.inr.map(|v| json!(v)));
-        insert_opt(
-            &mut map,
-            "creatinine_mg_dl",
-            self.creatinine.map(|v| json!(v)),
-        );
-        insert_opt(&mut map, "sodium_meq_l", self.sodium.map(|v| json!(v)));
-        insert_opt(&mut map, "albumin_g_dl", self.albumin.map(|v| json!(v)));
+        if let Some(raw) = &self.creatinine {
+            let parsed = Creatinine::parse_tagged(raw)?;
+            map.insert("creatinine".to_string(), json!(parsed));
+        }
+        if let Some(raw) = &self.sodium {
+            let parsed = Sodium::parse_tagged(raw)?;
+            map.insert("sodium".to_string(), json!(parsed));
+        }
+        if let Some(raw) = &self.albumin {
+            let parsed = Albumin::parse_tagged(raw)?;
+            map.insert("albumin".to_string(), json!(parsed));
+        }
         insert_opt(&mut map, "dialysis", self.dialysis.map(|v| json!(v)));
-        Value::Object(map)
+        Ok(Value::Object(map))
     }
 }
 

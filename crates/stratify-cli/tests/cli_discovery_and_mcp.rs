@@ -36,7 +36,7 @@ fn schema_command_returns_valid_json_schema_and_rejects_unknown() {
 
     let schema: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(schema["type"], "object");
-    assert!(schema["properties"]["albumin_g_dl"].is_object());
+    assert!(schema["properties"]["albumin"].is_object());
 
     stratify()
         .args(["schema", "unknown-score", "--json"])
