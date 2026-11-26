@@ -18,7 +18,6 @@ pub struct MeldNaInput {
     /// Serum sodium in mEq/L (valid physiologic range: 90.0..=200.0; clamped 125.0..=137.0).
     pub sodium_meq_l: f64,
     /// Dialysis >=2 times in the past 7 days or CVVHD >=24 hours in the past 7 days (sets creatinine to 4.0 mg/dL).
-    #[serde(default)]
     pub dialysis: bool,
 }
 
@@ -39,7 +38,6 @@ pub struct Meld3Input {
     /// Serum albumin in g/dL (US units; valid physiologic range: 0.5..=8.0; clamped 1.5..=3.5).
     pub albumin_g_dl: f64,
     /// Dialysis >=2 times in the past 7 days or CVVHD >=24 hours in the past 7 days (sets creatinine to 3.0 mg/dL).
-    #[serde(default)]
     pub dialysis: bool,
 }
 

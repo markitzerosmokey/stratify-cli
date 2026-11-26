@@ -25,6 +25,8 @@ fn meld3_flags_json_matches_snapshot() {
             "131",
             "--albumin",
             "2.8",
+            "--dialysis",
+            "false",
             "--json",
         ])
         .assert()
@@ -67,6 +69,41 @@ fn meld_na_stdin_json_with_dialysis() {
 }
 
 #[test]
+fn meld3_missing_albumin_and_dialysis_hard_stop() {
+    let stderr = stratify()
+        .args([
+            "meld3",
+            "--sex",
+            "female",
+            "--bilirubin",
+            "2.4",
+            "--inr",
+            "1.6",
+            "--creatinine",
+            "1.8",
+            "--sodium",
+            "131",
+            "--json",
+        ])
+        .assert()
+        .code(2)
+        .get_output()
+        .stderr
+        .clone();
+
+    let err: Value = serde_json::from_slice(&stderr).unwrap();
+    assert_eq!(err["code"], "missing_fields");
+    assert_eq!(err["score_id"], "meld3");
+    let fields: Vec<&str> = err["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["field"].as_str().unwrap())
+        .collect();
+    assert_eq!(fields, vec!["albumin_g_dl", "dialysis"]);
+}
+
+#[test]
 fn meld3_rejects_si_albumin_with_exit_code_two() {
     stratify()
         .args([
@@ -83,6 +120,8 @@ fn meld3_rejects_si_albumin_with_exit_code_two() {
             "135",
             "--albumin",
             "28",
+            "--dialysis",
+            "false",
             "--json",
         ])
         .assert()

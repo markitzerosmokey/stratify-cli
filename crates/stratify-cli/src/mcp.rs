@@ -90,7 +90,7 @@ fn handle_initialize(id: &Value, params: &Value) -> Value {
                 "name": "stratify",
                 "version": env!("CARGO_PKG_VERSION")
             },
-            "instructions": "Deterministic internal medicine risk stratification calculators (CHA2DS2-VASc, HEART, MELD-Na, MELD 3.0). All lab inputs require US units (mg/dL, mEq/L, g/dL). Always include the returned score, formula version, and clinical disclaimer when citing results."
+            "instructions": "Deterministic internal medicine risk stratification calculators (CHA2DS2-VASc, HEART, MELD-Na, MELD 3.0). All lab inputs require US units (mg/dL, mEq/L, g/dL). Clinical fields are NEVER defaulted: if any required field is missing from the patient record, ask the clinician rather than guessing false or zero. Always include the returned score, formula version, and clinical disclaimer when citing results."
         }),
     )
 }
@@ -262,14 +262,24 @@ mod tests {
     #[test]
     fn mcp_validation_error_returns_is_error_true_with_structured_hint() {
         let responses = run_session(&[
-            r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"calculate_chadsvasc","arguments":{"age":10,"sex":"male"}}}"#,
+            r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"calculate_chadsvasc","arguments":{"age":10,"sex":"male","chf":false,"hypertension":false,"diabetes":false,"stroke_tia_thromboembolism":false,"vascular_disease":false}}}"#,
+            r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"calculate_chadsvasc","arguments":{"age":72,"sex":"female"}}}"#,
         ]);
 
-        assert_eq!(responses.len(), 1);
+        assert_eq!(responses.len(), 2);
         assert_eq!(responses[0]["result"]["isError"], true);
-        let text = responses[0]["result"]["content"][0]["text"]
+        let text0 = responses[0]["result"]["content"][0]["text"]
             .as_str()
             .unwrap();
-        assert!(text.contains("\"field\": \"age\""));
+        assert!(text0.contains("\"field\": \"age\""));
+
+        // Omitting booleans must hard-stop with missing_fields, never default to false.
+        assert_eq!(responses[1]["result"]["isError"], true);
+        let text1 = responses[1]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap();
+        let err1: Value = serde_json::from_str(text1).unwrap();
+        assert_eq!(err1["code"], "missing_fields");
+        assert_eq!(err1["missing"].as_array().unwrap().len(), 5);
     }
 }

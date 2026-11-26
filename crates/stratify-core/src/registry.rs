@@ -1,4 +1,4 @@
-use crate::error::StratifyError;
+use crate::error::{MissingFieldSpec, StratifyError};
 use crate::scores::{chadsvasc, heart, meld};
 use crate::types::ScoreResult;
 use schemars::schema_for;
@@ -16,6 +16,13 @@ pub struct ScoreInfo {
     pub units_note: &'static str,
 }
 
+/// Static specification of a required clinical input field (never defaulted).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RequiredField {
+    pub field: &'static str,
+    pub expected: &'static str,
+}
+
 const CATALOG: &[ScoreInfo] = &[
     ScoreInfo {
         id: "chadsvasc",
@@ -23,7 +30,7 @@ const CATALOG: &[ScoreInfo] = &[
         category: "Cardiology / Anticoagulation",
         formula_version: "Lip et al. 2010",
         summary: "Annual stroke and thromboembolism risk in adult non-valvular atrial fibrillation (0-9).",
-        units_note: "Age in years (18-120); sex ('male'|'female'); boolean comorbidities.",
+        units_note: "Age in years (18-120); sex ('male'|'female'); explicit boolean comorbidities.",
     },
     ScoreInfo {
         id: "heart",
@@ -31,23 +38,135 @@ const CATALOG: &[ScoreInfo] = &[
         category: "Cardiology / Chest Pain",
         formula_version: "Six et al. 2008 / Backus et al. 2013",
         summary: "6-week major adverse cardiac event (MACE) risk for undifferentiated chest pain (0-10).",
-        units_note: "Age in years (18-120); risk factors count (0-6); categorical history, ECG, troponin.",
+        units_note: "Age in years (18-120); risk factors count (0-6); categorical history, ECG, troponin; explicit atherosclerotic_disease boolean.",
     },
     ScoreInfo {
         id: "meld-na",
         name: "MELD-Na",
         category: "Hepatology",
         formula_version: "OPTN/UNOS 2016",
-        summary: "90-day mortality risk in end-stage liver disease using bilirubin, INR, creatinine, and sodium (6-40).",
-        units_note: "US units: bilirubin mg/dL, creatinine mg/dL, sodium mEq/L, INR ratio.",
+        summary: "90-day mortality risk in end-stage liver disease using bilirubin, INR, creatinine, sodium, and dialysis status (6-40).",
+        units_note: "US units: bilirubin mg/dL, creatinine mg/dL, sodium mEq/L, INR ratio, explicit dialysis boolean.",
     },
     ScoreInfo {
         id: "meld3",
         name: "MELD 3.0",
         category: "Hepatology",
         formula_version: "OPTN 2023 / Kim et al. 2021",
-        summary: "Current OPTN liver mortality score incorporating sex, bilirubin, sodium, INR, creatinine, and albumin (6-40).",
-        units_note: "US units: bilirubin mg/dL, creatinine mg/dL, sodium mEq/L, albumin g/dL, INR ratio.",
+        summary: "Current OPTN liver mortality score incorporating sex, bilirubin, sodium, INR, creatinine, albumin, and dialysis status (6-40).",
+        units_note: "US units: bilirubin mg/dL, creatinine mg/dL, sodium mEq/L, albumin g/dL, INR ratio, explicit dialysis boolean.",
+    },
+];
+
+const CHADSVASC_REQUIRED: &[RequiredField] = &[
+    RequiredField {
+        field: "age",
+        expected: "integer (18..=120 years)",
+    },
+    RequiredField {
+        field: "sex",
+        expected: "string ('male' | 'female')",
+    },
+    RequiredField {
+        field: "chf",
+        expected: "boolean (true | false)",
+    },
+    RequiredField {
+        field: "hypertension",
+        expected: "boolean (true | false)",
+    },
+    RequiredField {
+        field: "diabetes",
+        expected: "boolean (true | false)",
+    },
+    RequiredField {
+        field: "stroke_tia_thromboembolism",
+        expected: "boolean (true | false)",
+    },
+    RequiredField {
+        field: "vascular_disease",
+        expected: "boolean (true | false)",
+    },
+];
+
+const HEART_REQUIRED: &[RequiredField] = &[
+    RequiredField {
+        field: "history",
+        expected: "enum ('slightly_suspicious' | 'moderately_suspicious' | 'highly_suspicious')",
+    },
+    RequiredField {
+        field: "ecg",
+        expected: "enum ('normal' | 'non_specific_repolarization' | 'significant_st_deviation')",
+    },
+    RequiredField {
+        field: "age",
+        expected: "integer (18..=120 years)",
+    },
+    RequiredField {
+        field: "risk_factors",
+        expected: "integer (0..=6 traditional cardiovascular risk factors)",
+    },
+    RequiredField {
+        field: "atherosclerotic_disease",
+        expected: "boolean (true | false; prior MI, PCI/CABG, CVA/TIA, or PAD)",
+    },
+    RequiredField {
+        field: "troponin",
+        expected: "enum ('normal' | 'mildly_elevated' | 'markedly_elevated')",
+    },
+];
+
+const MELD_NA_REQUIRED: &[RequiredField] = &[
+    RequiredField {
+        field: "bilirubin_mg_dl",
+        expected: "number (0.01..=100.0 mg/dL, US units)",
+    },
+    RequiredField {
+        field: "inr",
+        expected: "number (0.5..=20.0 ratio)",
+    },
+    RequiredField {
+        field: "creatinine_mg_dl",
+        expected: "number (0.1..=30.0 mg/dL, US units)",
+    },
+    RequiredField {
+        field: "sodium_meq_l",
+        expected: "number (90.0..=200.0 mEq/L)",
+    },
+    RequiredField {
+        field: "dialysis",
+        expected: "boolean (true | false; >=2 dialysis sessions or >=24h CVVHD in past 7 days)",
+    },
+];
+
+const MELD3_REQUIRED: &[RequiredField] = &[
+    RequiredField {
+        field: "sex",
+        expected: "string ('male' | 'female')",
+    },
+    RequiredField {
+        field: "bilirubin_mg_dl",
+        expected: "number (0.01..=100.0 mg/dL, US units)",
+    },
+    RequiredField {
+        field: "inr",
+        expected: "number (0.5..=20.0 ratio)",
+    },
+    RequiredField {
+        field: "creatinine_mg_dl",
+        expected: "number (0.1..=30.0 mg/dL, US units)",
+    },
+    RequiredField {
+        field: "sodium_meq_l",
+        expected: "number (90.0..=200.0 mEq/L)",
+    },
+    RequiredField {
+        field: "albumin_g_dl",
+        expected: "number (0.5..=8.0 g/dL, US units)",
+    },
+    RequiredField {
+        field: "dialysis",
+        expected: "boolean (true | false; >=2 dialysis sessions or >=24h CVVHD in past 7 days)",
     },
 ];
 
@@ -59,6 +178,19 @@ pub fn all_scores() -> &'static [ScoreInfo] {
 /// Finds a score catalog entry by its canonical score ID.
 pub fn find_score(id: &str) -> Option<&'static ScoreInfo> {
     CATALOG.iter().find(|s| s.id == id)
+}
+
+/// Returns the exhaustive list of required fields for a score.
+pub fn required_fields(score_id: &str) -> Result<&'static [RequiredField], StratifyError> {
+    match score_id {
+        "chadsvasc" => Ok(CHADSVASC_REQUIRED),
+        "heart" => Ok(HEART_REQUIRED),
+        "meld-na" => Ok(MELD_NA_REQUIRED),
+        "meld3" => Ok(MELD3_REQUIRED),
+        _ => Err(StratifyError::UnknownScore {
+            id: score_id.to_string(),
+        }),
+    }
 }
 
 /// Returns the JSON Schema for a score's exact input contract.
@@ -80,8 +212,42 @@ pub fn input_schema(score_id: &str) -> Result<Value, StratifyError> {
     })
 }
 
+/// Checks that a JSON payload is an object containing every required non-null field for `score_id`.
+///
+/// Returns a structured `StratifyError::MissingFields` listing all omitted or null fields at once.
+pub fn check_required_json_fields(score_id: &str, payload: &Value) -> Result<(), StratifyError> {
+    let required = required_fields(score_id)?;
+    let Some(obj) = payload.as_object() else {
+        return Err(StratifyError::invalid_input(
+            "input",
+            payload.to_string(),
+            "JSON object with all required clinical fields",
+            "expected a JSON object",
+        ));
+    };
+
+    let missing: Vec<MissingFieldSpec> = required
+        .iter()
+        .filter(|spec| matches!(obj.get(spec.field), None | Some(Value::Null)))
+        .map(|spec| MissingFieldSpec {
+            field: spec.field.to_string(),
+            expected: spec.expected.to_string(),
+        })
+        .collect();
+
+    if !missing.is_empty() {
+        return Err(StratifyError::missing_fields(score_id, missing));
+    }
+
+    Ok(())
+}
+
 /// Dispatches a pure score calculation directly from a JSON object payload.
+///
+/// Hard-stops with `StratifyError::MissingFields` if any required clinical input is absent or null.
 pub fn calculate_from_json(score_id: &str, payload: Value) -> Result<ScoreResult, StratifyError> {
+    check_required_json_fields(score_id, &payload)?;
+
     match score_id {
         "chadsvasc" => {
             let input: chadsvasc::ChadsVascInput =
@@ -141,14 +307,85 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn every_registered_score_has_valid_object_schema() {
+    fn every_registered_score_requires_all_fields_in_schema() {
         assert_eq!(all_scores().len(), 4);
         for info in all_scores() {
             assert!(find_score(info.id).is_some());
             let schema = input_schema(info.id).unwrap();
             assert_eq!(schema["type"], "object");
-            assert!(schema["properties"].is_object());
+            let props = schema["properties"].as_object().unwrap();
+            let req = schema["required"].as_array().unwrap();
+            // Every single schema property must be required (zero silent defaults).
+            assert_eq!(
+                req.len(),
+                props.len(),
+                "score '{}' has optional/defaulted fields in JSON schema",
+                info.id
+            );
+            // Required fields table must stay in 1:1 sync with the struct properties.
+            let table = required_fields(info.id).unwrap();
+            assert_eq!(table.len(), props.len());
+            for item in table {
+                assert!(
+                    props.contains_key(item.field),
+                    "required field '{}' missing from schema for '{}'",
+                    item.field,
+                    info.id
+                );
+            }
         }
+    }
+
+    #[test]
+    fn missing_or_null_fields_hard_stop_with_all_missing_listed() {
+        let err = calculate_from_json(
+            "meld3",
+            json!({
+                "sex": "female",
+                "bilirubin_mg_dl": 2.4,
+                "inr": null
+            }),
+        )
+        .unwrap_err();
+
+        assert!(matches!(
+            err,
+            StratifyError::MissingFields { ref score_id, .. } if score_id == "meld3"
+        ));
+        if let StratifyError::MissingFields { missing, .. } = err {
+            let names: Vec<&str> = missing.iter().map(|m| m.field.as_str()).collect();
+            assert_eq!(
+                names,
+                vec![
+                    "inr",
+                    "creatinine_mg_dl",
+                    "sodium_meq_l",
+                    "albumin_g_dl",
+                    "dialysis"
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn omitted_boolean_fields_never_default_to_false() {
+        // Omitting dialysis on meld-na must hard-stop, never default to false.
+        let err = calculate_from_json(
+            "meld-na",
+            json!({
+                "bilirubin_mg_dl": 2.0,
+                "inr": 1.4,
+                "creatinine_mg_dl": 1.2,
+                "sodium_meq_l": 135.0
+            }),
+        )
+        .unwrap_err();
+
+        assert!(matches!(
+            err,
+            StratifyError::MissingFields { ref missing, .. }
+            if missing.len() == 1 && missing[0].field == "dialysis"
+        ));
     }
 
     #[test]

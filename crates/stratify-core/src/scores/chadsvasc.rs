@@ -19,19 +19,14 @@ pub struct ChadsVascInput {
     /// Biological sex ("male" or "female"). Female sex adds +1 (risk modifier).
     pub sex: Sex,
     /// Congestive heart failure or left ventricular systolic dysfunction (+1).
-    #[serde(default)]
     pub chf: bool,
     /// Hypertension (resting BP >140/90 mmHg or on antihypertensive therapy) (+1).
-    #[serde(default)]
     pub hypertension: bool,
     /// Diabetes mellitus (+1).
-    #[serde(default)]
     pub diabetes: bool,
     /// Prior stroke, TIA, or systemic thromboembolism (+2).
-    #[serde(default)]
     pub stroke_tia_thromboembolism: bool,
     /// Vascular disease (prior MI, peripheral artery disease, or aortic plaque) (+1).
-    #[serde(default)]
     pub vascular_disease: bool,
 }
 

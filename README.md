@@ -20,7 +20,7 @@
 | `meld-na` | **MELD-Na** | OPTN/UNOS 2016; Kim et al. (*NEJM* 2008, PMID `18768945`) | 6–40 |
 | `meld3` | **MELD 3.0** | OPTN 2023; Kim et al. (*Gastroenterology* 2021, PMID `34481845`) | 6–40 |
 
-> **Units:** V1 uses **US laboratory units** (`bilirubin` mg/dL, `creatinine` mg/dL, `sodium` mEq/L, `albumin` g/dL). Values outside plausible physiologic bounds (for example, accidentally passing SI albumin in g/L) are rejected with exit code `2` and a self-correcting error message.
+> **Units & Hard-Stop Safety:** V1 uses **US laboratory units** (`bilirubin` mg/dL, `creatinine` mg/dL, `sodium` mEq/L, `albumin` g/dL). **Clinical inputs are never defaulted**—every field (including booleans like `dialysis` and comorbidities) must be explicitly provided. Missing or `null` data triggers a hard stop (exit code `2` / MCP `isError: true`) with a structured `missing_fields` payload listing every required field.
 
 ---
 
@@ -39,16 +39,16 @@ stratify list
 stratify schema meld3
 
 # Human-readable physician output (default)
-stratify meld3 --sex female --bilirubin 2.4 --inr 1.6 --creatinine 1.8 --sodium 131 --albumin 2.8
+stratify meld3 --sex female --bilirubin 2.4 --inr 1.6 --creatinine 1.8 --sodium 131 --albumin 2.8 --dialysis false
 
 # Token-efficient compact JSON for AI agents
-stratify heart --history moderate --ecg non-specific --age 58 --risk-factors 2 --troponin mild --compact
+stratify heart --history moderate --ecg non-specific --age 58 --risk-factors 2 --atherosclerotic-disease false --troponin mild --compact
 
 # Full JSON audit trail (breakdown, clamping notes, citations, disclaimer)
-stratify chadsvasc --age 72 --sex female --hypertension --diabetes --json
+stratify chadsvasc --age 72 --sex female --chf false --hypertension true --diabetes true --stroke false --vascular false --json
 
 # Project specific fields only
-stratify chadsvasc --age 72 --sex female --hypertension --diabetes --select score,risk_tier,risk_estimate
+stratify chadsvasc --age 72 --sex female --chf false --hypertension true --diabetes true --stroke false --vascular false --select score,risk_tier,risk_estimate
 
 # Pipe JSON on stdin (same schema as MCP tools)
 echo '{"bilirubin_mg_dl":4.0,"inr":2.0,"creatinine_mg_dl":1.2,"sodium_meq_l":128.0,"dialysis":true}' \

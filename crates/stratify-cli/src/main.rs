@@ -5,12 +5,12 @@ mod output;
 use clap::Parser;
 use cli::{Cli, Command};
 use output::{OutputMode, format_score, format_score_list};
+use serde_json::Value;
 use std::fs;
 use std::io::{self, Read};
 use std::process::ExitCode;
 use stratify_core::StratifyError;
 use stratify_core::registry;
-use stratify_core::scores::{chadsvasc, heart, meld};
 
 const EXIT_INVALID_INPUT: u8 = 2;
 
@@ -56,7 +56,6 @@ enum AppError {
 }
 
 fn run(command: Command, mode: &OutputMode) -> Result<String, AppError> {
-    let reader = |source: &str| read_input_source(source);
     match command {
         Command::List => {
             format_score_list(registry::all_scores(), mode).map_err(AppError::Validation)
@@ -67,27 +66,40 @@ fn run(command: Command, mode: &OutputMode) -> Result<String, AppError> {
                 .map_err(|e| AppError::Io(format!("failed to serialize schema: {e}")))
         }
         Command::ChadsVasc(args) => {
-            let input = args.into_input(&reader, &AppError::InputParse)?;
-            let result = chadsvasc::calculate(&input).map_err(AppError::Validation)?;
-            format_score(&result, mode).map_err(AppError::Validation)
+            let payload = resolve_payload(args.input.as_deref(), || args.to_payload())?;
+            run_score("chadsvasc", payload, mode)
         }
         Command::Heart(args) => {
-            let input = args.into_input(&reader, &AppError::InputParse)?;
-            let result = heart::calculate(&input).map_err(AppError::Validation)?;
-            format_score(&result, mode).map_err(AppError::Validation)
+            let payload = resolve_payload(args.input.as_deref(), || args.to_payload())?;
+            run_score("heart", payload, mode)
         }
         Command::MeldNa(args) => {
-            let input = args.into_input(&reader, &AppError::InputParse)?;
-            let result = meld::calculate_meld_na(&input).map_err(AppError::Validation)?;
-            format_score(&result, mode).map_err(AppError::Validation)
+            let payload = resolve_payload(args.input.as_deref(), || args.to_payload())?;
+            run_score("meld-na", payload, mode)
         }
         Command::Meld3(args) => {
-            let input = args.into_input(&reader, &AppError::InputParse)?;
-            let result = meld::calculate_meld3(&input).map_err(AppError::Validation)?;
-            format_score(&result, mode).map_err(AppError::Validation)
+            let payload = resolve_payload(args.input.as_deref(), || args.to_payload())?;
+            run_score("meld3", payload, mode)
         }
         Command::Mcp => unreachable!("MCP command is handled directly in main"),
     }
+}
+
+fn resolve_payload(
+    input_source: Option<&str>,
+    from_flags: impl FnOnce() -> Value,
+) -> Result<Value, AppError> {
+    if let Some(source) = input_source {
+        let raw = read_input_source(source)?;
+        serde_json::from_str::<Value>(&raw).map_err(|e| AppError::InputParse(e.to_string()))
+    } else {
+        Ok(from_flags())
+    }
+}
+
+fn run_score(score_id: &str, payload: Value, mode: &OutputMode) -> Result<String, AppError> {
+    let result = registry::calculate_from_json(score_id, payload).map_err(AppError::Validation)?;
+    format_score(&result, mode).map_err(AppError::Validation)
 }
 
 fn read_input_source(source: &str) -> Result<String, AppError> {
@@ -109,7 +121,20 @@ fn emit_error(err: &StratifyError, json_mode: bool) {
             Ok(json) => eprintln!("{json}"),
             Err(_) => eprintln!("error: {err}"),
         }
-    } else {
-        eprintln!("error: {err}");
+        return;
+    }
+
+    match err {
+        StratifyError::MissingFields {
+            score_id, missing, ..
+        } => {
+            eprintln!(
+                "error: missing required clinical fields for '{score_id}' (values are never defaulted):"
+            );
+            for item in missing {
+                eprintln!("  - {}: {}", item.field, item.expected);
+            }
+        }
+        _ => eprintln!("error: {err}"),
     }
 }

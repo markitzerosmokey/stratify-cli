@@ -21,6 +21,8 @@ fn heart_flags_json_output_matches_snapshot() {
             "58",
             "--risk-factors",
             "2",
+            "--atherosclerotic-disease",
+            "false",
             "--troponin",
             "mild",
             "--json",
@@ -65,6 +67,34 @@ fn heart_stdin_json_with_atherosclerotic_override() {
 }
 
 #[test]
+fn heart_omitted_atherosclerotic_disease_hard_stops() {
+    let stderr = stratify()
+        .args([
+            "heart",
+            "--history",
+            "moderate",
+            "--ecg",
+            "normal",
+            "--age",
+            "58",
+            "--risk-factors",
+            "1",
+            "--troponin",
+            "normal",
+            "--json",
+        ])
+        .assert()
+        .code(2)
+        .get_output()
+        .stderr
+        .clone();
+
+    let err: Value = serde_json::from_slice(&stderr).unwrap();
+    assert_eq!(err["code"], "missing_fields");
+    assert_eq!(err["missing"][0]["field"], "atherosclerotic_disease");
+}
+
+#[test]
 fn heart_invalid_risk_factors_exits_with_code_two() {
     stratify()
         .args([
@@ -77,6 +107,8 @@ fn heart_invalid_risk_factors_exits_with_code_two() {
             "40",
             "--risk-factors",
             "9",
+            "--atherosclerotic-disease",
+            "false",
             "--troponin",
             "normal",
             "--json",

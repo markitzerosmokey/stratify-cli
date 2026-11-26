@@ -5,7 +5,7 @@ pub mod registry;
 pub mod scores;
 pub mod types;
 
-pub use error::StratifyError;
+pub use error::{MissingFieldSpec, StratifyError};
 pub use registry::ScoreInfo;
 pub use types::{
     CLINICAL_DISCLAIMER, Citation, CompactScoreResult, ComponentBreakdown, RiskTier, ScoreRange,

@@ -17,8 +17,16 @@ fn chadsvasc_flags_json_output_matches_expected() {
             "72",
             "--sex",
             "female",
+            "--chf",
+            "false",
             "--hypertension",
+            "true",
             "--diabetes",
+            "true",
+            "--stroke",
+            "false",
+            "--vascular",
+            "false",
             "--json",
         ])
         .assert()
@@ -36,16 +44,27 @@ fn chadsvasc_flags_json_output_matches_expected() {
 
 #[test]
 fn chadsvasc_compact_and_select_modes() {
+    let base_args = [
+        "chadsvasc",
+        "--age",
+        "68",
+        "--sex",
+        "male",
+        "--chf",
+        "false",
+        "--hypertension",
+        "true",
+        "--diabetes",
+        "false",
+        "--stroke",
+        "false",
+        "--vascular",
+        "false",
+    ];
+
     let compact_out = stratify()
-        .args([
-            "chadsvasc",
-            "--age",
-            "68",
-            "--sex",
-            "male",
-            "--hypertension",
-            "--compact",
-        ])
+        .args(base_args)
+        .arg("--compact")
         .assert()
         .success()
         .get_output()
@@ -58,16 +77,8 @@ fn chadsvasc_compact_and_select_modes() {
     assert!(compact.get("disclaimer").is_some());
 
     let select_out = stratify()
-        .args([
-            "chadsvasc",
-            "--age",
-            "68",
-            "--sex",
-            "male",
-            "--hypertension",
-            "--select",
-            "score,risk_tier",
-        ])
+        .args(base_args)
+        .args(["--select", "score,risk_tier"])
         .assert()
         .success()
         .get_output()
@@ -100,9 +111,57 @@ fn chadsvasc_stdin_json_input_works() {
 }
 
 #[test]
+fn chadsvasc_omitted_booleans_hard_stop_with_missing_fields() {
+    let stderr = stratify()
+        .args(["chadsvasc", "--age", "72", "--sex", "female", "--json"])
+        .assert()
+        .code(2)
+        .get_output()
+        .stderr
+        .clone();
+
+    let err: Value = serde_json::from_slice(&stderr).unwrap();
+    assert_eq!(err["code"], "missing_fields");
+    assert_eq!(err["score_id"], "chadsvasc");
+    let fields: Vec<&str> = err["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["field"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        fields,
+        vec![
+            "chf",
+            "hypertension",
+            "diabetes",
+            "stroke_tia_thromboembolism",
+            "vascular_disease"
+        ]
+    );
+}
+
+#[test]
 fn chadsvasc_invalid_age_exits_with_code_two_and_json_error() {
     stratify()
-        .args(["chadsvasc", "--age", "12", "--sex", "male", "--json"])
+        .args([
+            "chadsvasc",
+            "--age",
+            "12",
+            "--sex",
+            "male",
+            "--chf",
+            "false",
+            "--hypertension",
+            "false",
+            "--diabetes",
+            "false",
+            "--stroke",
+            "false",
+            "--vascular",
+            "false",
+            "--json",
+        ])
         .assert()
         .code(2)
         .stderr(predicate::str::contains("\"code\": \"invalid_input\""))
@@ -118,6 +177,16 @@ fn chadsvasc_unknown_select_field_exits_with_code_two() {
             "65",
             "--sex",
             "male",
+            "--chf",
+            "false",
+            "--hypertension",
+            "false",
+            "--diabetes",
+            "false",
+            "--stroke",
+            "false",
+            "--vascular",
+            "false",
             "--select",
             "nonexistent",
         ])

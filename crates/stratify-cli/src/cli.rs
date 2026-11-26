@@ -1,8 +1,7 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use serde_json::{Map, Value, json};
 use stratify_core::Sex;
-use stratify_core::scores::chadsvasc::ChadsVascInput;
-use stratify_core::scores::heart::{EcgFinding, HeartInput, HistorySuspicion, TroponinLevel};
-use stratify_core::scores::meld::{Meld3Input, MeldNaInput};
+use stratify_core::scores::heart::{EcgFinding, HistorySuspicion, TroponinLevel};
 
 /// Fast, deterministic internal medicine risk stratification CLI and MCP server.
 #[derive(Debug, Parser)]
@@ -12,7 +11,8 @@ use stratify_core::scores::meld::{Meld3Input, MeldNaInput};
     about = "Fast, deterministic internal medicine risk stratification scores for clinicians and AI agents",
     long_about = "Fast, deterministic internal medicine risk stratification scores for clinicians and AI agents.\n\n\
                   All laboratory values use US units (mg/dL, mEq/L, g/dL).\n\
-                  Exit codes: 0 = success, 2 = invalid/out-of-range input or bad JSON, 1 = internal/IO error."
+                  Clinical inputs are NEVER defaulted: every required field (including booleans) must be explicitly provided.\n\
+                  Exit codes: 0 = success, 2 = missing/invalid clinical input or bad JSON, 1 = internal/IO error."
 )]
 pub struct Cli {
     /// Emit full structured JSON on stdout (includes breakdown, notes, and citations).
@@ -81,70 +81,63 @@ impl From<SexArg> for Sex {
 }
 
 #[derive(Debug, Args)]
-#[allow(clippy::struct_excessive_bools)]
 pub struct ChadsVascArgs {
     /// Read JSON input from a file path or '-' for stdin (overrides individual flags).
     #[arg(long, value_name = "PATH|-")]
     pub input: Option<String>,
 
     /// Patient age in years (18-120; 65-74 = +1, >=75 = +2).
-    #[arg(long, required_unless_present = "input")]
+    #[arg(long)]
     pub age: Option<u8>,
 
     /// Biological sex (female = +1 risk modifier).
-    #[arg(long, value_enum, required_unless_present = "input")]
+    #[arg(long, value_enum)]
     pub sex: Option<SexArg>,
 
-    /// Congestive heart failure or LV systolic dysfunction (+1).
-    #[arg(long)]
-    pub chf: bool,
+    /// Congestive heart failure or LV systolic dysfunction (+1). Required: true|false.
+    #[arg(long, value_name = "BOOL")]
+    pub chf: Option<bool>,
 
-    /// Hypertension (+1).
-    #[arg(long)]
-    pub hypertension: bool,
+    /// Hypertension (+1). Required: true|false.
+    #[arg(long, value_name = "BOOL")]
+    pub hypertension: Option<bool>,
 
-    /// Diabetes mellitus (+1).
-    #[arg(long)]
-    pub diabetes: bool,
+    /// Diabetes mellitus (+1). Required: true|false.
+    #[arg(long, value_name = "BOOL")]
+    pub diabetes: Option<bool>,
 
-    /// Prior stroke, TIA, or systemic thromboembolism (+2).
-    #[arg(long, alias = "stroke")]
-    pub stroke_tia_thromboembolism: bool,
+    /// Prior stroke, TIA, or systemic thromboembolism (+2). Required: true|false.
+    #[arg(long, alias = "stroke", value_name = "BOOL")]
+    pub stroke_tia_thromboembolism: Option<bool>,
 
-    /// Vascular disease: prior MI, PAD, or aortic plaque (+1).
-    #[arg(long, alias = "vascular")]
-    pub vascular_disease: bool,
+    /// Vascular disease: prior MI, PAD, or aortic plaque (+1). Required: true|false.
+    #[arg(long, alias = "vascular", value_name = "BOOL")]
+    pub vascular_disease: Option<bool>,
 }
 
 impl ChadsVascArgs {
-    pub fn into_input<E>(
-        self,
-        json_reader: &dyn Fn(&str) -> Result<String, E>,
-        parse_err: &dyn Fn(String) -> E,
-    ) -> Result<ChadsVascInput, E> {
-        if let Some(source) = self.input {
-            let raw = json_reader(&source)?;
-            return serde_json::from_str::<ChadsVascInput>(&raw)
-                .map_err(|e| parse_err(format!("invalid JSON input for chadsvasc: {e}")));
-        }
-
-        let age = self
-            .age
-            .ok_or_else(|| parse_err("missing required flag '--age'".to_string()))?;
-        let sex = self
-            .sex
-            .ok_or_else(|| parse_err("missing required flag '--sex'".to_string()))?
-            .into();
-
-        Ok(ChadsVascInput {
-            age,
-            sex,
-            chf: self.chf,
-            hypertension: self.hypertension,
-            diabetes: self.diabetes,
-            stroke_tia_thromboembolism: self.stroke_tia_thromboembolism,
-            vascular_disease: self.vascular_disease,
-        })
+    pub fn to_payload(&self) -> Value {
+        let mut map = Map::new();
+        insert_opt(&mut map, "age", self.age.map(|v| json!(v)));
+        insert_opt(&mut map, "sex", self.sex.map(|v| json!(Sex::from(v))));
+        insert_opt(&mut map, "chf", self.chf.map(|v| json!(v)));
+        insert_opt(
+            &mut map,
+            "hypertension",
+            self.hypertension.map(|v| json!(v)),
+        );
+        insert_opt(&mut map, "diabetes", self.diabetes.map(|v| json!(v)));
+        insert_opt(
+            &mut map,
+            "stroke_tia_thromboembolism",
+            self.stroke_tia_thromboembolism.map(|v| json!(v)),
+        );
+        insert_opt(
+            &mut map,
+            "vascular_disease",
+            self.vascular_disease.map(|v| json!(v)),
+        );
+        Value::Object(map)
     }
 }
 
@@ -237,69 +230,60 @@ pub struct HeartArgs {
     pub input: Option<String>,
 
     /// Clinical suspicion from history (slightly=0, moderate=1, high=2).
-    #[arg(long, value_enum, required_unless_present = "input")]
+    #[arg(long, value_enum)]
     pub history: Option<HistoryArg>,
 
     /// Presenting ECG finding (normal=0, non-specific=1, st-deviation=2).
-    #[arg(long, value_enum, required_unless_present = "input")]
+    #[arg(long, value_enum)]
     pub ecg: Option<EcgArg>,
 
     /// Patient age in years (18-120; <45 = 0, 45-64 = +1, >=65 = +2).
-    #[arg(long, required_unless_present = "input")]
+    #[arg(long)]
     pub age: Option<u8>,
 
     /// Count of traditional cardiovascular risk factors (0-6).
-    #[arg(long, required_unless_present = "input")]
+    #[arg(long)]
     pub risk_factors: Option<u8>,
 
-    /// Known atherosclerotic disease (prior MI, PCI/CABG, CVA/TIA, or PAD; assigns +2 for R).
-    #[arg(long, alias = "cad")]
-    pub atherosclerotic_disease: bool,
+    /// Known atherosclerotic disease (prior MI, PCI/CABG, CVA/TIA, or PAD; +2 for R). Required: true|false.
+    #[arg(long, alias = "cad", value_name = "BOOL")]
+    pub atherosclerotic_disease: Option<bool>,
 
     /// Initial troponin relative to ULN (normal=0 [<=1x], mild=1 [1-3x], marked=2 [>3x]).
-    #[arg(long, value_enum, required_unless_present = "input")]
+    #[arg(long, value_enum)]
     pub troponin: Option<TroponinArg>,
 }
 
 impl HeartArgs {
-    pub fn into_input<E>(
-        self,
-        json_reader: &dyn Fn(&str) -> Result<String, E>,
-        parse_err: &dyn Fn(String) -> E,
-    ) -> Result<HeartInput, E> {
-        if let Some(source) = self.input {
-            let raw = json_reader(&source)?;
-            return serde_json::from_str::<HeartInput>(&raw)
-                .map_err(|e| parse_err(format!("invalid JSON input for heart: {e}")));
-        }
-
-        let history = self
-            .history
-            .ok_or_else(|| parse_err("missing required flag '--history'".to_string()))?
-            .into();
-        let ecg = self
-            .ecg
-            .ok_or_else(|| parse_err("missing required flag '--ecg'".to_string()))?
-            .into();
-        let age = self
-            .age
-            .ok_or_else(|| parse_err("missing required flag '--age'".to_string()))?;
-        let risk_factors = self
-            .risk_factors
-            .ok_or_else(|| parse_err("missing required flag '--risk-factors'".to_string()))?;
-        let troponin = self
-            .troponin
-            .ok_or_else(|| parse_err("missing required flag '--troponin'".to_string()))?
-            .into();
-
-        Ok(HeartInput {
-            history,
-            ecg,
-            age,
-            risk_factors,
-            atherosclerotic_disease: self.atherosclerotic_disease,
-            troponin,
-        })
+    pub fn to_payload(&self) -> Value {
+        let mut map = Map::new();
+        insert_opt(
+            &mut map,
+            "history",
+            self.history.map(|v| json!(HistorySuspicion::from(v))),
+        );
+        insert_opt(
+            &mut map,
+            "ecg",
+            self.ecg.map(|v| json!(EcgFinding::from(v))),
+        );
+        insert_opt(&mut map, "age", self.age.map(|v| json!(v)));
+        insert_opt(
+            &mut map,
+            "risk_factors",
+            self.risk_factors.map(|v| json!(v)),
+        );
+        insert_opt(
+            &mut map,
+            "atherosclerotic_disease",
+            self.atherosclerotic_disease.map(|v| json!(v)),
+        );
+        insert_opt(
+            &mut map,
+            "troponin",
+            self.troponin.map(|v| json!(TroponinLevel::from(v))),
+        );
+        Value::Object(map)
     }
 }
 
@@ -310,58 +294,43 @@ pub struct MeldNaArgs {
     pub input: Option<String>,
 
     /// Total serum bilirubin in mg/dL (US units; floored at 1.0).
-    #[arg(long, alias = "bilirubin-mg-dl", required_unless_present = "input")]
+    #[arg(long, alias = "bilirubin-mg-dl")]
     pub bilirubin: Option<f64>,
 
     /// International Normalized Ratio (floored at 1.0).
-    #[arg(long, required_unless_present = "input")]
+    #[arg(long)]
     pub inr: Option<f64>,
 
     /// Serum creatinine in mg/dL (US units; clamped 1.0-4.0 or 4.0 on dialysis).
-    #[arg(long, alias = "creatinine-mg-dl", required_unless_present = "input")]
+    #[arg(long, alias = "creatinine-mg-dl")]
     pub creatinine: Option<f64>,
 
     /// Serum sodium in mEq/L (clamped 125-137).
-    #[arg(long, alias = "sodium-meq-l", required_unless_present = "input")]
+    #[arg(long, alias = "sodium-meq-l")]
     pub sodium: Option<f64>,
 
-    /// Dialysis >=2 times in the past 7 days or CVVHD >=24h (sets creatinine to 4.0 mg/dL).
-    #[arg(long)]
-    pub dialysis: bool,
+    /// Dialysis >=2 times in past 7 days or CVVHD >=24h (sets Cr=4.0). Required: true|false.
+    #[arg(long, value_name = "BOOL")]
+    pub dialysis: Option<bool>,
 }
 
 impl MeldNaArgs {
-    pub fn into_input<E>(
-        self,
-        json_reader: &dyn Fn(&str) -> Result<String, E>,
-        parse_err: &dyn Fn(String) -> E,
-    ) -> Result<MeldNaInput, E> {
-        if let Some(source) = self.input {
-            let raw = json_reader(&source)?;
-            return serde_json::from_str::<MeldNaInput>(&raw)
-                .map_err(|e| parse_err(format!("invalid JSON input for meld-na: {e}")));
-        }
-
-        let bilirubin_mg_dl = self
-            .bilirubin
-            .ok_or_else(|| parse_err("missing required flag '--bilirubin'".to_string()))?;
-        let inr = self
-            .inr
-            .ok_or_else(|| parse_err("missing required flag '--inr'".to_string()))?;
-        let creatinine_mg_dl = self
-            .creatinine
-            .ok_or_else(|| parse_err("missing required flag '--creatinine'".to_string()))?;
-        let sodium_meq_l = self
-            .sodium
-            .ok_or_else(|| parse_err("missing required flag '--sodium'".to_string()))?;
-
-        Ok(MeldNaInput {
-            bilirubin_mg_dl,
-            inr,
-            creatinine_mg_dl,
-            sodium_meq_l,
-            dialysis: self.dialysis,
-        })
+    pub fn to_payload(&self) -> Value {
+        let mut map = Map::new();
+        insert_opt(
+            &mut map,
+            "bilirubin_mg_dl",
+            self.bilirubin.map(|v| json!(v)),
+        );
+        insert_opt(&mut map, "inr", self.inr.map(|v| json!(v)));
+        insert_opt(
+            &mut map,
+            "creatinine_mg_dl",
+            self.creatinine.map(|v| json!(v)),
+        );
+        insert_opt(&mut map, "sodium_meq_l", self.sodium.map(|v| json!(v)));
+        insert_opt(&mut map, "dialysis", self.dialysis.map(|v| json!(v)));
+        Value::Object(map)
     }
 }
 
@@ -372,74 +341,58 @@ pub struct Meld3Args {
     pub input: Option<String>,
 
     /// Biological sex (female adds +1.33 in adult MELD 3.0).
-    #[arg(long, value_enum, required_unless_present = "input")]
+    #[arg(long, value_enum)]
     pub sex: Option<SexArg>,
 
     /// Total serum bilirubin in mg/dL (US units; floored at 1.0).
-    #[arg(long, alias = "bilirubin-mg-dl", required_unless_present = "input")]
+    #[arg(long, alias = "bilirubin-mg-dl")]
     pub bilirubin: Option<f64>,
 
     /// International Normalized Ratio (floored at 1.0).
-    #[arg(long, required_unless_present = "input")]
+    #[arg(long)]
     pub inr: Option<f64>,
 
     /// Serum creatinine in mg/dL (US units; clamped 1.0-3.0 or 3.0 on dialysis).
-    #[arg(long, alias = "creatinine-mg-dl", required_unless_present = "input")]
+    #[arg(long, alias = "creatinine-mg-dl")]
     pub creatinine: Option<f64>,
 
     /// Serum sodium in mEq/L (clamped 125-137).
-    #[arg(long, alias = "sodium-meq-l", required_unless_present = "input")]
+    #[arg(long, alias = "sodium-meq-l")]
     pub sodium: Option<f64>,
 
     /// Serum albumin in g/dL (US units; clamped 1.5-3.5).
-    #[arg(long, alias = "albumin-g-dl", required_unless_present = "input")]
+    #[arg(long, alias = "albumin-g-dl")]
     pub albumin: Option<f64>,
 
-    /// Dialysis >=2 times in the past 7 days or CVVHD >=24h (sets creatinine to 3.0 mg/dL).
-    #[arg(long)]
-    pub dialysis: bool,
+    /// Dialysis >=2 times in past 7 days or CVVHD >=24h (sets Cr=3.0). Required: true|false.
+    #[arg(long, value_name = "BOOL")]
+    pub dialysis: Option<bool>,
 }
 
 impl Meld3Args {
-    pub fn into_input<E>(
-        self,
-        json_reader: &dyn Fn(&str) -> Result<String, E>,
-        parse_err: &dyn Fn(String) -> E,
-    ) -> Result<Meld3Input, E> {
-        if let Some(source) = self.input {
-            let raw = json_reader(&source)?;
-            return serde_json::from_str::<Meld3Input>(&raw)
-                .map_err(|e| parse_err(format!("invalid JSON input for meld3: {e}")));
-        }
+    pub fn to_payload(&self) -> Value {
+        let mut map = Map::new();
+        insert_opt(&mut map, "sex", self.sex.map(|v| json!(Sex::from(v))));
+        insert_opt(
+            &mut map,
+            "bilirubin_mg_dl",
+            self.bilirubin.map(|v| json!(v)),
+        );
+        insert_opt(&mut map, "inr", self.inr.map(|v| json!(v)));
+        insert_opt(
+            &mut map,
+            "creatinine_mg_dl",
+            self.creatinine.map(|v| json!(v)),
+        );
+        insert_opt(&mut map, "sodium_meq_l", self.sodium.map(|v| json!(v)));
+        insert_opt(&mut map, "albumin_g_dl", self.albumin.map(|v| json!(v)));
+        insert_opt(&mut map, "dialysis", self.dialysis.map(|v| json!(v)));
+        Value::Object(map)
+    }
+}
 
-        let sex = self
-            .sex
-            .ok_or_else(|| parse_err("missing required flag '--sex'".to_string()))?
-            .into();
-        let bilirubin_mg_dl = self
-            .bilirubin
-            .ok_or_else(|| parse_err("missing required flag '--bilirubin'".to_string()))?;
-        let inr = self
-            .inr
-            .ok_or_else(|| parse_err("missing required flag '--inr'".to_string()))?;
-        let creatinine_mg_dl = self
-            .creatinine
-            .ok_or_else(|| parse_err("missing required flag '--creatinine'".to_string()))?;
-        let sodium_meq_l = self
-            .sodium
-            .ok_or_else(|| parse_err("missing required flag '--sodium'".to_string()))?;
-        let albumin_g_dl = self
-            .albumin
-            .ok_or_else(|| parse_err("missing required flag '--albumin'".to_string()))?;
-
-        Ok(Meld3Input {
-            sex,
-            bilirubin_mg_dl,
-            inr,
-            creatinine_mg_dl,
-            sodium_meq_l,
-            albumin_g_dl,
-            dialysis: self.dialysis,
-        })
+fn insert_opt(map: &mut Map<String, Value>, key: &str, value: Option<Value>) {
+    if let Some(v) = value {
+        map.insert(key.to_string(), v);
     }
 }

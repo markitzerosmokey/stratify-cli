@@ -115,7 +115,6 @@ pub struct HeartInput {
     /// Count of traditional cardiovascular risk factors (0..=6: HTN, hypercholesterolemia, DM, obesity BMI>30, smoking, family history).
     pub risk_factors: u8,
     /// Known history of atherosclerotic disease (prior MI, PCI/CABG, CVA/TIA, or PAD). Automatically assigns 2 points for R.
-    #[serde(default)]
     pub atherosclerotic_disease: bool,
     /// Initial troponin level relative to local ULN (`normal`, `mildly_elevated`, or `markedly_elevated`).
     pub troponin: TroponinLevel,
