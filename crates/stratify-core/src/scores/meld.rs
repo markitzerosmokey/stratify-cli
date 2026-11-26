@@ -1,4 +1,4 @@
-use crate::error::StratifyError;
+use crate::error::{FieldViolation, StratifyError};
 use crate::types::{
     CLINICAL_DISCLAIMER, Citation, ComponentBreakdown, RiskTier, ScoreRange, ScoreResult, Sex,
 };
@@ -9,13 +9,17 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MeldNaInput {
-    /// Total serum bilirubin in mg/dL (US units; valid physiologic range: 0.01..=100.0; floored at 1.0).
+    /// Total serum bilirubin in mg/dL (US units; plausible range: 0.1..=80.0; floored at 1.0).
+    #[schemars(range(min = 0.1, max = 80.0))]
     pub bilirubin_mg_dl: f64,
-    /// International Normalized Ratio (valid physiologic range: 0.5..=20.0; floored at 1.0).
+    /// International Normalized Ratio (plausible range: 0.5..=20.0; floored at 1.0).
+    #[schemars(range(min = 0.5, max = 20.0))]
     pub inr: f64,
-    /// Serum creatinine in mg/dL (US units; valid physiologic range: 0.1..=30.0; clamped 1.0..=4.0 or set to 4.0 on dialysis).
+    /// Serum creatinine in mg/dL (US units; plausible range: 0.1..=30.0; clamped 1.0..=4.0 or set to 4.0 on dialysis).
+    #[schemars(range(min = 0.1, max = 30.0))]
     pub creatinine_mg_dl: f64,
-    /// Serum sodium in mEq/L (valid physiologic range: 90.0..=200.0; clamped 125.0..=137.0).
+    /// Serum sodium in mEq/L (plausible range: 95.0..=195.0; clamped 125.0..=137.0).
+    #[schemars(range(min = 95.0, max = 195.0))]
     pub sodium_meq_l: f64,
     /// Dialysis >=2 times in the past 7 days or CVVHD >=24 hours in the past 7 days (sets creatinine to 4.0 mg/dL).
     pub dialysis: bool,
@@ -27,28 +31,68 @@ pub struct MeldNaInput {
 pub struct Meld3Input {
     /// Biological sex ("male" or "female"). Female sex adds +1.33 points in adult patients (>=18 years).
     pub sex: Sex,
-    /// Total serum bilirubin in mg/dL (US units; valid physiologic range: 0.01..=100.0; floored at 1.0).
+    /// Total serum bilirubin in mg/dL (US units; plausible range: 0.1..=80.0; floored at 1.0).
+    #[schemars(range(min = 0.1, max = 80.0))]
     pub bilirubin_mg_dl: f64,
-    /// International Normalized Ratio (valid physiologic range: 0.5..=20.0; floored at 1.0).
+    /// International Normalized Ratio (plausible range: 0.5..=20.0; floored at 1.0).
+    #[schemars(range(min = 0.5, max = 20.0))]
     pub inr: f64,
-    /// Serum creatinine in mg/dL (US units; valid physiologic range: 0.1..=30.0; clamped 1.0..=3.0 or set to 3.0 on dialysis).
+    /// Serum creatinine in mg/dL (US units; plausible range: 0.1..=30.0; clamped 1.0..=3.0 or set to 3.0 on dialysis).
+    #[schemars(range(min = 0.1, max = 30.0))]
     pub creatinine_mg_dl: f64,
-    /// Serum sodium in mEq/L (valid physiologic range: 90.0..=200.0; clamped 125.0..=137.0).
+    /// Serum sodium in mEq/L (plausible range: 95.0..=195.0; clamped 125.0..=137.0).
+    #[schemars(range(min = 95.0, max = 195.0))]
     pub sodium_meq_l: f64,
-    /// Serum albumin in g/dL (US units; valid physiologic range: 0.5..=8.0; clamped 1.5..=3.5).
+    /// Serum albumin in g/dL (US units; plausible range: 0.5..=7.0; clamped 1.5..=3.5).
+    #[schemars(range(min = 0.5, max = 7.0))]
     pub albumin_g_dl: f64,
     /// Dialysis >=2 times in the past 7 days or CVVHD >=24 hours in the past 7 days (sets creatinine to 3.0 mg/dL).
     pub dialysis: bool,
 }
 
-/// Calculates the historical OPTN/UNOS MELD-Na score (6-40).
-pub fn calculate_meld_na(input: &MeldNaInput) -> Result<ScoreResult, StratifyError> {
-    validate_common_labs(
+/// Validates all MELD-Na physiologic range and plausibility bounds before any math runs.
+pub fn validate_meld_na(input: &MeldNaInput) -> Result<(), StratifyError> {
+    let mut violations = Vec::new();
+    collect_common_lab_violations(
         input.bilirubin_mg_dl,
         input.inr,
         input.creatinine_mg_dl,
         input.sodium_meq_l,
-    )?;
+        &mut violations,
+    );
+    if !violations.is_empty() {
+        return Err(StratifyError::implausible_input("meld-na", violations));
+    }
+    Ok(())
+}
+
+/// Validates all MELD 3.0 physiologic range and plausibility bounds before any math runs.
+pub fn validate_meld3(input: &Meld3Input) -> Result<(), StratifyError> {
+    let mut violations = Vec::new();
+    collect_common_lab_violations(
+        input.bilirubin_mg_dl,
+        input.inr,
+        input.creatinine_mg_dl,
+        input.sodium_meq_l,
+        &mut violations,
+    );
+    check_lab(
+        "albumin_g_dl",
+        input.albumin_g_dl,
+        0.5,
+        7.0,
+        "g/dL (US units, not g/L)",
+        &mut violations,
+    );
+    if !violations.is_empty() {
+        return Err(StratifyError::implausible_input("meld3", violations));
+    }
+    Ok(())
+}
+
+/// Calculates the historical OPTN/UNOS MELD-Na score (6-40).
+pub fn calculate_meld_na(input: &MeldNaInput) -> Result<ScoreResult, StratifyError> {
+    validate_meld_na(input)?;
 
     let mut notes = Vec::new();
     let bili_eff = clamp_floor(
@@ -138,19 +182,7 @@ pub fn calculate_meld_na(input: &MeldNaInput) -> Result<ScoreResult, StratifyErr
 
 /// Calculates the current OPTN/UNOS MELD 3.0 score (6-40) for adults >=18 years.
 pub fn calculate_meld3(input: &Meld3Input) -> Result<ScoreResult, StratifyError> {
-    validate_common_labs(
-        input.bilirubin_mg_dl,
-        input.inr,
-        input.creatinine_mg_dl,
-        input.sodium_meq_l,
-    )?;
-    validate_lab(
-        "albumin_g_dl",
-        input.albumin_g_dl,
-        0.5,
-        8.0,
-        "g/dL (US units)",
-    )?;
+    validate_meld3(input)?;
 
     let mut notes = vec!["Validated for adult patients (>=18 years) per OPTN policy.".to_string()];
     let terms = compute_meld3_terms(input, &mut notes);
@@ -330,30 +362,56 @@ fn build_meld3_breakdown(input: &Meld3Input, t: &Meld3Terms) -> Vec<ComponentBre
     ]
 }
 
-fn validate_common_labs(bili: f64, inr: f64, cr: f64, na: f64) -> Result<(), StratifyError> {
-    validate_lab("bilirubin_mg_dl", bili, 0.01, 100.0, "mg/dL (US units)")?;
-    validate_lab("inr", inr, 0.5, 20.0, "ratio")?;
-    validate_lab("creatinine_mg_dl", cr, 0.1, 30.0, "mg/dL (US units)")?;
-    validate_lab("sodium_meq_l", na, 90.0, 200.0, "mEq/L")?;
-    Ok(())
+fn collect_common_lab_violations(
+    bili: f64,
+    inr: f64,
+    cr: f64,
+    na: f64,
+    violations: &mut Vec<FieldViolation>,
+) {
+    check_lab(
+        "bilirubin_mg_dl",
+        bili,
+        0.1,
+        80.0,
+        "mg/dL (US units, not umol/L)",
+        violations,
+    );
+    check_lab("inr", inr, 0.5, 20.0, "ratio", violations);
+    check_lab(
+        "creatinine_mg_dl",
+        cr,
+        0.1,
+        30.0,
+        "mg/dL (US units, not umol/L)",
+        violations,
+    );
+    check_lab("sodium_meq_l", na, 95.0, 195.0, "mEq/L", violations);
 }
 
-fn validate_lab(
+fn check_lab(
     field: &str,
     value: f64,
     min: f64,
     max: f64,
     units: &str,
-) -> Result<(), StratifyError> {
+    violations: &mut Vec<FieldViolation>,
+) {
     if !value.is_finite() || value < min || value > max {
-        return Err(StratifyError::invalid_input(
-            field,
-            format!("{value}"),
-            format!("finite number between {min} and {max} {units}"),
-            "laboratory value is outside plausible physiologic bounds (check units)",
-        ));
+        let reason = if !value.is_finite() {
+            "laboratory value must be a finite number (NaN/Infinity rejected)"
+        } else if value <= 0.0 {
+            "laboratory value cannot be zero or negative"
+        } else {
+            "laboratory value is outside plausible physiologic bounds (verify US units and decimal placement)"
+        };
+        violations.push(FieldViolation {
+            field: field.to_string(),
+            value: format!("{value}"),
+            expected: format!("finite number between {min} and {max} {units}"),
+            message: reason.to_string(),
+        });
     }
-    Ok(())
 }
 
 fn clamp_floor(value: f64, min: f64, note: &str, notes: &mut Vec<String>) -> f64 {
@@ -644,32 +702,43 @@ mod tests {
     }
 
     #[test]
-    fn rejects_si_unit_confusion_and_non_finite_values() {
-        // Albumin 28 g/L (SI) instead of 2.8 g/dL (US) must be caught cleanly
-        let bad_alb = Meld3Input {
+    fn rejects_multiple_impossible_values_and_si_units_before_math() {
+        // Negative bilirubin, decimal-slipped sodium, and SI albumin (28 g/L) must all be reported together.
+        let bad_multi = Meld3Input {
             sex: Sex::Male,
-            bilirubin_mg_dl: 2.0,
+            bilirubin_mg_dl: -2.0,
             inr: 1.5,
-            creatinine_mg_dl: 1.2,
-            sodium_meq_l: 135.0,
-            albumin_g_dl: 28.0,
+            creatinine_mg_dl: 120.0, // SI umol/L mistake
+            sodium_meq_l: 13.5,      // decimal slip
+            albumin_g_dl: 28.0,      // SI g/L mistake
             dialysis: false,
         };
+        let err = calculate_meld3(&bad_multi).unwrap_err();
         assert!(matches!(
-            calculate_meld3(&bad_alb),
-            Err(StratifyError::InvalidInput { field, .. }) if field == "albumin_g_dl"
+            err,
+            StratifyError::ImplausibleInput { ref violations, .. }
+            if violations.len() == 4
+                && violations[0].field == "bilirubin_mg_dl"
+                && violations[1].field == "creatinine_mg_dl"
+                && violations[2].field == "sodium_meq_l"
+                && violations[3].field == "albumin_g_dl"
         ));
 
-        let nan_bili = MeldNaInput {
+        let non_finite = MeldNaInput {
             bilirubin_mg_dl: f64::NAN,
-            inr: 1.2,
-            creatinine_mg_dl: 1.0,
+            inr: f64::INFINITY,
+            creatinine_mg_dl: 0.0,
             sodium_meq_l: 136.0,
             dialysis: false,
         };
+        let err_nf = calculate_meld_na(&non_finite).unwrap_err();
         assert!(matches!(
-            calculate_meld_na(&nan_bili),
-            Err(StratifyError::InvalidInput { field, .. }) if field == "bilirubin_mg_dl"
+            err_nf,
+            StratifyError::ImplausibleInput { ref violations, .. }
+            if violations.len() == 3
+                && violations[0].field == "bilirubin_mg_dl"
+                && violations[1].field == "inr"
+                && violations[2].field == "creatinine_mg_dl"
         ));
     }
 }

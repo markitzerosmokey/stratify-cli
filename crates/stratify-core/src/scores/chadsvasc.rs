@@ -1,4 +1,4 @@
-use crate::error::StratifyError;
+use crate::error::{FieldViolation, StratifyError};
 use crate::types::{
     CLINICAL_DISCLAIMER, Citation, ComponentBreakdown, RiskTier, ScoreRange, ScoreResult, Sex,
 };
@@ -15,6 +15,7 @@ const ANNUAL_STROKE_RISK_PCT: [f64; 10] = [0.0, 1.3, 2.2, 3.2, 4.0, 6.7, 9.8, 9.
 #[allow(clippy::struct_excessive_bools)]
 pub struct ChadsVascInput {
     /// Patient age in years (valid range: 18..=120). Ages 65-74 add +1; >=75 add +2.
+    #[schemars(range(min = 18, max = 120))]
     pub age: u8,
     /// Biological sex ("male" or "female"). Female sex adds +1 (risk modifier).
     pub sex: Sex,
@@ -30,16 +31,27 @@ pub struct ChadsVascInput {
     pub vascular_disease: bool,
 }
 
+/// Validates all range and clinical plausibility constraints before any calculation runs.
+pub fn validate(input: &ChadsVascInput) -> Result<(), StratifyError> {
+    let mut violations = Vec::new();
+    if !(18..=120).contains(&input.age) {
+        violations.push(FieldViolation {
+            field: "age".to_string(),
+            value: input.age.to_string(),
+            expected: "integer between 18 and 120 years".to_string(),
+            message: "CHA2DS2-VASc is validated for adult patients aged 18 to 120 years"
+                .to_string(),
+        });
+    }
+    if !violations.is_empty() {
+        return Err(StratifyError::implausible_input("chadsvasc", violations));
+    }
+    Ok(())
+}
+
 /// Calculates the CHA2DS2-VASc score for atrial fibrillation stroke risk stratification.
 pub fn calculate(input: &ChadsVascInput) -> Result<ScoreResult, StratifyError> {
-    if !(18..=120).contains(&input.age) {
-        return Err(StratifyError::invalid_input(
-            "age",
-            input.age.to_string(),
-            "integer between 18 and 120 years",
-            "CHA2DS2-VASc is validated for adult patients aged 18 to 120 years",
-        ));
-    }
+    validate(input)?;
 
     let breakdown = build_breakdown(input);
     let total: u8 = u8::from(input.chf)
@@ -282,11 +294,13 @@ mod tests {
     fn rejects_invalid_ages() {
         assert!(matches!(
             calculate(&base_male(17)),
-            Err(StratifyError::InvalidInput { field, .. }) if field == "age"
+            Err(StratifyError::ImplausibleInput { ref violations, .. })
+            if violations.len() == 1 && violations[0].field == "age"
         ));
         assert!(matches!(
             calculate(&base_male(121)),
-            Err(StratifyError::InvalidInput { field, .. }) if field == "age"
+            Err(StratifyError::ImplausibleInput { ref violations, .. })
+            if violations.len() == 1 && violations[0].field == "age"
         ));
     }
 }

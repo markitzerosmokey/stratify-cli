@@ -164,7 +164,7 @@ fn chadsvasc_invalid_age_exits_with_code_two_and_json_error() {
         ])
         .assert()
         .code(2)
-        .stderr(predicate::str::contains("\"code\": \"invalid_input\""))
+        .stderr(predicate::str::contains("\"code\": \"implausible_input\""))
         .stderr(predicate::str::contains("\"field\": \"age\""));
 }
 

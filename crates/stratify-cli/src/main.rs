@@ -135,6 +135,21 @@ fn emit_error(err: &StratifyError, json_mode: bool) {
                 eprintln!("  - {}: {}", item.field, item.expected);
             }
         }
+        StratifyError::ImplausibleInput {
+            score_id,
+            violations,
+            ..
+        } => {
+            eprintln!(
+                "error: implausible or out-of-range clinical input for '{score_id}' (rejected before calculation):"
+            );
+            for v in violations {
+                eprintln!(
+                    "  - {} = {}: {} (expected: {})",
+                    v.field, v.value, v.message, v.expected
+                );
+            }
+        }
         _ => eprintln!("error: {err}"),
     }
 }

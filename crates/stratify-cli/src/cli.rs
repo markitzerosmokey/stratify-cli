@@ -293,20 +293,20 @@ pub struct MeldNaArgs {
     #[arg(long, value_name = "PATH|-")]
     pub input: Option<String>,
 
-    /// Total serum bilirubin in mg/dL (US units; floored at 1.0).
-    #[arg(long, alias = "bilirubin-mg-dl")]
+    /// Total serum bilirubin in mg/dL (US units; plausible 0.1-80.0; floored at 1.0).
+    #[arg(long, alias = "bilirubin-mg-dl", allow_hyphen_values = true)]
     pub bilirubin: Option<f64>,
 
-    /// International Normalized Ratio (floored at 1.0).
-    #[arg(long)]
+    /// International Normalized Ratio (plausible 0.5-20.0; floored at 1.0).
+    #[arg(long, allow_hyphen_values = true)]
     pub inr: Option<f64>,
 
-    /// Serum creatinine in mg/dL (US units; clamped 1.0-4.0 or 4.0 on dialysis).
-    #[arg(long, alias = "creatinine-mg-dl")]
+    /// Serum creatinine in mg/dL (US units; plausible 0.1-30.0; clamped 1.0-4.0 or 4.0 on dialysis).
+    #[arg(long, alias = "creatinine-mg-dl", allow_hyphen_values = true)]
     pub creatinine: Option<f64>,
 
-    /// Serum sodium in mEq/L (clamped 125-137).
-    #[arg(long, alias = "sodium-meq-l")]
+    /// Serum sodium in mEq/L (plausible 95-195; clamped 125-137).
+    #[arg(long, alias = "sodium-meq-l", allow_hyphen_values = true)]
     pub sodium: Option<f64>,
 
     /// Dialysis >=2 times in past 7 days or CVVHD >=24h (sets Cr=4.0). Required: true|false.
@@ -344,24 +344,24 @@ pub struct Meld3Args {
     #[arg(long, value_enum)]
     pub sex: Option<SexArg>,
 
-    /// Total serum bilirubin in mg/dL (US units; floored at 1.0).
-    #[arg(long, alias = "bilirubin-mg-dl")]
+    /// Total serum bilirubin in mg/dL (US units; plausible 0.1-80.0; floored at 1.0).
+    #[arg(long, alias = "bilirubin-mg-dl", allow_hyphen_values = true)]
     pub bilirubin: Option<f64>,
 
-    /// International Normalized Ratio (floored at 1.0).
-    #[arg(long)]
+    /// International Normalized Ratio (plausible 0.5-20.0; floored at 1.0).
+    #[arg(long, allow_hyphen_values = true)]
     pub inr: Option<f64>,
 
-    /// Serum creatinine in mg/dL (US units; clamped 1.0-3.0 or 3.0 on dialysis).
-    #[arg(long, alias = "creatinine-mg-dl")]
+    /// Serum creatinine in mg/dL (US units; plausible 0.1-30.0; clamped 1.0-3.0 or 3.0 on dialysis).
+    #[arg(long, alias = "creatinine-mg-dl", allow_hyphen_values = true)]
     pub creatinine: Option<f64>,
 
-    /// Serum sodium in mEq/L (clamped 125-137).
-    #[arg(long, alias = "sodium-meq-l")]
+    /// Serum sodium in mEq/L (plausible 95-195; clamped 125-137).
+    #[arg(long, alias = "sodium-meq-l", allow_hyphen_values = true)]
     pub sodium: Option<f64>,
 
-    /// Serum albumin in g/dL (US units; clamped 1.5-3.5).
-    #[arg(long, alias = "albumin-g-dl")]
+    /// Serum albumin in g/dL (US units; plausible 0.5-7.0; clamped 1.5-3.5).
+    #[arg(long, alias = "albumin-g-dl", allow_hyphen_values = true)]
     pub albumin: Option<f64>,
 
     /// Dialysis >=2 times in past 7 days or CVVHD >=24h (sets Cr=3.0). Required: true|false.

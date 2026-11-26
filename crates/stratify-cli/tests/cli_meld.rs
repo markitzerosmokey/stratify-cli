@@ -1,7 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
 use assert_cmd::Command;
-use predicates::prelude::*;
 use serde_json::Value;
 
 fn stratify() -> Command {
@@ -104,20 +103,20 @@ fn meld3_missing_albumin_and_dialysis_hard_stop() {
 }
 
 #[test]
-fn meld3_rejects_si_albumin_with_exit_code_two() {
-    stratify()
+fn meld3_rejects_negative_and_si_values_together_with_exit_code_two() {
+    let stderr = stratify()
         .args([
             "meld3",
             "--sex",
             "male",
             "--bilirubin",
-            "2.0",
+            "-2.0",
             "--inr",
             "1.4",
             "--creatinine",
             "1.1",
             "--sodium",
-            "135",
+            "13.5",
             "--albumin",
             "28",
             "--dialysis",
@@ -126,6 +125,21 @@ fn meld3_rejects_si_albumin_with_exit_code_two() {
         ])
         .assert()
         .code(2)
-        .stderr(predicate::str::contains("\"field\": \"albumin_g_dl\""))
-        .stderr(predicate::str::contains("US units"));
+        .get_output()
+        .stderr
+        .clone();
+
+    let err: Value = serde_json::from_slice(&stderr).unwrap();
+    assert_eq!(err["code"], "implausible_input");
+    assert_eq!(err["score_id"], "meld3");
+    let fields: Vec<&str> = err["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["field"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        fields,
+        vec!["bilirubin_mg_dl", "sodium_meq_l", "albumin_g_dl"]
+    );
 }

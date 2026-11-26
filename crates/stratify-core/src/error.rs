@@ -8,6 +8,15 @@ pub struct MissingFieldSpec {
     pub expected: String,
 }
 
+/// Describes a single range or clinical plausibility violation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FieldViolation {
+    pub field: String,
+    pub value: String,
+    pub expected: String,
+    pub message: String,
+}
+
 /// Domain errors returned by `stratify-core`.
 ///
 /// Designed to serialize cleanly to JSON so clinicians and AI agents receive
@@ -19,6 +28,13 @@ pub enum StratifyError {
     MissingFields {
         score_id: String,
         missing: Vec<MissingFieldSpec>,
+        message: String,
+    },
+
+    #[error("{message}")]
+    ImplausibleInput {
+        score_id: String,
+        violations: Vec<FieldViolation>,
         message: String,
     },
 
@@ -48,6 +64,23 @@ impl StratifyError {
         Self::MissingFields {
             score_id,
             missing,
+            message,
+        }
+    }
+
+    pub fn implausible_input(score_id: impl Into<String>, violations: Vec<FieldViolation>) -> Self {
+        let score_id = score_id.into();
+        let names = violations
+            .iter()
+            .map(|v| v.field.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let message = format!(
+            "implausible or out-of-range clinical input for '{score_id}': {names}; calculation aborted before math"
+        );
+        Self::ImplausibleInput {
+            score_id,
+            violations,
             message,
         }
     }

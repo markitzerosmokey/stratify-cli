@@ -119,7 +119,7 @@ const HEART_REQUIRED: &[RequiredField] = &[
 const MELD_NA_REQUIRED: &[RequiredField] = &[
     RequiredField {
         field: "bilirubin_mg_dl",
-        expected: "number (0.01..=100.0 mg/dL, US units)",
+        expected: "number (0.1..=80.0 mg/dL, US units)",
     },
     RequiredField {
         field: "inr",
@@ -131,7 +131,7 @@ const MELD_NA_REQUIRED: &[RequiredField] = &[
     },
     RequiredField {
         field: "sodium_meq_l",
-        expected: "number (90.0..=200.0 mEq/L)",
+        expected: "number (95.0..=195.0 mEq/L)",
     },
     RequiredField {
         field: "dialysis",
@@ -146,7 +146,7 @@ const MELD3_REQUIRED: &[RequiredField] = &[
     },
     RequiredField {
         field: "bilirubin_mg_dl",
-        expected: "number (0.01..=100.0 mg/dL, US units)",
+        expected: "number (0.1..=80.0 mg/dL, US units)",
     },
     RequiredField {
         field: "inr",
@@ -158,11 +158,11 @@ const MELD3_REQUIRED: &[RequiredField] = &[
     },
     RequiredField {
         field: "sodium_meq_l",
-        expected: "number (90.0..=200.0 mEq/L)",
+        expected: "number (95.0..=195.0 mEq/L)",
     },
     RequiredField {
         field: "albumin_g_dl",
-        expected: "number (0.5..=8.0 g/dL, US units)",
+        expected: "number (0.5..=7.0 g/dL, US units)",
     },
     RequiredField {
         field: "dialysis",
@@ -332,6 +332,16 @@ mod tests {
                     item.field,
                     info.id
                 );
+                // Every numeric/integer clinical property must declare explicit JSON Schema bounds.
+                let prop = &props[item.field];
+                if matches!(prop["type"].as_str(), Some("number" | "integer")) {
+                    assert!(
+                        prop.get("minimum").is_some() && prop.get("maximum").is_some(),
+                        "numeric field '{}' in '{}' must declare minimum and maximum bounds in schema",
+                        item.field,
+                        info.id
+                    );
+                }
             }
         }
     }

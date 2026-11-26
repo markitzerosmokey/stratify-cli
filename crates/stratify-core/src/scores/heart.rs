@@ -1,4 +1,4 @@
-use crate::error::StratifyError;
+use crate::error::{FieldViolation, StratifyError};
 use crate::types::{
     CLINICAL_DISCLAIMER, Citation, ComponentBreakdown, RiskTier, ScoreRange, ScoreResult,
 };
@@ -111,8 +111,10 @@ pub struct HeartInput {
     /// Presenting ECG (`normal`, `non_specific_repolarization`, or `significant_st_deviation`).
     pub ecg: EcgFinding,
     /// Patient age in years (18..=120; <45 = 0, 45-64 = 1, >=65 = 2).
+    #[schemars(range(min = 18, max = 120))]
     pub age: u8,
     /// Count of traditional cardiovascular risk factors (0..=6: HTN, hypercholesterolemia, DM, obesity BMI>30, smoking, family history).
+    #[schemars(range(min = 0, max = 6))]
     pub risk_factors: u8,
     /// Known history of atherosclerotic disease (prior MI, PCI/CABG, CVA/TIA, or PAD). Automatically assigns 2 points for R.
     pub atherosclerotic_disease: bool,
@@ -120,24 +122,34 @@ pub struct HeartInput {
     pub troponin: TroponinLevel,
 }
 
-/// Calculates the HEART score (0-10) for 6-week MACE risk stratification.
-pub fn calculate(input: &HeartInput) -> Result<ScoreResult, StratifyError> {
+/// Validates all range and clinical plausibility constraints before any calculation runs.
+pub fn validate(input: &HeartInput) -> Result<(), StratifyError> {
+    let mut violations = Vec::new();
     if !(18..=120).contains(&input.age) {
-        return Err(StratifyError::invalid_input(
-            "age",
-            input.age.to_string(),
-            "integer between 18 and 120 years",
-            "HEART score is validated for adult patients aged 18 to 120 years",
-        ));
+        violations.push(FieldViolation {
+            field: "age".to_string(),
+            value: input.age.to_string(),
+            expected: "integer between 18 and 120 years".to_string(),
+            message: "HEART score is validated for adult patients aged 18 to 120 years".to_string(),
+        });
     }
     if input.risk_factors > 6 {
-        return Err(StratifyError::invalid_input(
-            "risk_factors",
-            input.risk_factors.to_string(),
-            "integer between 0 and 6",
-            "HEART defines 6 cardiovascular risk factors (HTN, hypercholesterolemia, DM, obesity, smoking, family history)",
-        ));
+        violations.push(FieldViolation {
+            field: "risk_factors".to_string(),
+            value: input.risk_factors.to_string(),
+            expected: "integer between 0 and 6".to_string(),
+            message: "HEART defines 6 cardiovascular risk factors (HTN, hypercholesterolemia, DM, obesity, smoking, family history)".to_string(),
+        });
     }
+    if !violations.is_empty() {
+        return Err(StratifyError::implausible_input("heart", violations));
+    }
+    Ok(())
+}
+
+/// Calculates the HEART score (0-10) for 6-week MACE risk stratification.
+pub fn calculate(input: &HeartInput) -> Result<ScoreResult, StratifyError> {
+    validate(input)?;
 
     let h_pts = input.history.points();
     let e_pts = input.ecg.points();
@@ -379,26 +391,21 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_risk_factor_count_and_age() {
-        let bad_rf = HeartInput {
+    fn rejects_invalid_risk_factor_count_and_age_together() {
+        let bad_both = HeartInput {
             history: HistorySuspicion::SlightlySuspicious,
             ecg: EcgFinding::Normal,
-            age: 50,
+            age: 15,
             risk_factors: 7,
             atherosclerotic_disease: false,
             troponin: TroponinLevel::Normal,
         };
         assert!(matches!(
-            calculate(&bad_rf),
-            Err(StratifyError::InvalidInput { field, .. }) if field == "risk_factors"
-        ));
-
-        let mut bad_age = bad_rf;
-        bad_age.risk_factors = 2;
-        bad_age.age = 15;
-        assert!(matches!(
-            calculate(&bad_age),
-            Err(StratifyError::InvalidInput { field, .. }) if field == "age"
+            calculate(&bad_both),
+            Err(StratifyError::ImplausibleInput { ref violations, .. })
+            if violations.len() == 2
+                && violations[0].field == "age"
+                && violations[1].field == "risk_factors"
         ));
     }
 }
