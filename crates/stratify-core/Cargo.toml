@@ -9,6 +9,7 @@ description = "Pure, deterministic internal medicine clinical risk stratificatio
 [dependencies]
 schemars.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [lints]

@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Write as _;
-use stratify_core::{ScoreResult, StratifyError};
+use stratify_core::{ScoreInfo, ScoreResult, StratifyError};
 
 /// Output mode resolved from global CLI flags.
 #[derive(Debug, Clone)]
@@ -38,6 +38,26 @@ pub fn format_score(result: &ScoreResult, mode: &OutputMode) -> Result<String, S
         OutputMode::Compact => serialize_pretty(&result.to_compact()),
         OutputMode::Select(fields) => format_select(result, fields),
     }
+}
+
+/// Formats the catalog of available scores for `stratify list`.
+pub fn format_score_list(scores: &[ScoreInfo], mode: &OutputMode) -> Result<String, StratifyError> {
+    if mode.is_machine_readable() {
+        return serialize_pretty(&scores);
+    }
+
+    let mut out = String::new();
+    let _ = writeln!(out, "Available clinical risk stratification scores:\n");
+    for s in scores {
+        let _ = writeln!(out, "  {:10}  {} ({})", s.id, s.name, s.formula_version);
+        let _ = writeln!(out, "              {}", s.summary);
+        let _ = writeln!(out, "              Units: {}\n", s.units_note);
+    }
+    let _ = write!(
+        out,
+        "Run `stratify <score> --help` or `stratify schema <score>` for exact parameters."
+    );
+    Ok(out)
 }
 
 fn serialize_pretty<T: Serialize>(value: &T) -> Result<String, StratifyError> {

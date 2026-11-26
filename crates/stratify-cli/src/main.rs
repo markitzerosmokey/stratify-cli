@@ -1,13 +1,15 @@
 mod cli;
+mod mcp;
 mod output;
 
 use clap::Parser;
 use cli::{Cli, Command};
-use output::{OutputMode, format_score};
+use output::{OutputMode, format_score, format_score_list};
 use std::fs;
 use std::io::{self, Read};
 use std::process::ExitCode;
 use stratify_core::StratifyError;
+use stratify_core::registry;
 use stratify_core::scores::{chadsvasc, heart, meld};
 
 const EXIT_INVALID_INPUT: u8 = 2;
@@ -15,6 +17,16 @@ const EXIT_INVALID_INPUT: u8 = 2;
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let mode = OutputMode::from_flags(cli.json, cli.compact, cli.select);
+
+    if matches!(cli.command, Command::Mcp) {
+        return match mcp::run_stdio() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("mcp error: {err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
 
     match run(cli.command, &mode) {
         Ok(rendered) => {
@@ -46,6 +58,14 @@ enum AppError {
 fn run(command: Command, mode: &OutputMode) -> Result<String, AppError> {
     let reader = |source: &str| read_input_source(source);
     match command {
+        Command::List => {
+            format_score_list(registry::all_scores(), mode).map_err(AppError::Validation)
+        }
+        Command::Schema { score } => {
+            let schema = registry::input_schema(&score).map_err(AppError::Validation)?;
+            serde_json::to_string_pretty(&schema)
+                .map_err(|e| AppError::Io(format!("failed to serialize schema: {e}")))
+        }
         Command::ChadsVasc(args) => {
             let input = args.into_input(&reader, &AppError::InputParse)?;
             let result = chadsvasc::calculate(&input).map_err(AppError::Validation)?;
@@ -66,6 +86,7 @@ fn run(command: Command, mode: &OutputMode) -> Result<String, AppError> {
             let result = meld::calculate_meld3(&input).map_err(AppError::Validation)?;
             format_score(&result, mode).map_err(AppError::Validation)
         }
+        Command::Mcp => unreachable!("MCP command is handled directly in main"),
     }
 }
 

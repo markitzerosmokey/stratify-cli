@@ -33,6 +33,17 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// List all available clinical risk stratification scores and their units.
+    #[command(name = "list")]
+    List,
+
+    /// Print the JSON Schema for a score's exact input contract.
+    #[command(name = "schema")]
+    Schema {
+        /// Score identifier (e.g., chadsvasc, heart, meld-na, meld3).
+        score: String,
+    },
+
     /// Calculate the CHA2DS2-VASc stroke risk score for adult non-valvular atrial fibrillation.
     #[command(name = "chadsvasc")]
     ChadsVasc(ChadsVascArgs),
@@ -48,6 +59,10 @@ pub enum Command {
     /// Calculate the OPTN/UNOS MELD 3.0 score (2023) for liver disease severity (US units).
     #[command(name = "meld3", alias = "meld-3")]
     Meld3(Meld3Args),
+
+    /// Run the symmetric read-only Model Context Protocol (MCP) server over stdio.
+    #[command(name = "mcp")]
+    Mcp,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
