@@ -8,7 +8,7 @@ use std::fs;
 use std::io::{self, Read};
 use std::process::ExitCode;
 use stratify_core::StratifyError;
-use stratify_core::scores::chadsvasc;
+use stratify_core::scores::{chadsvasc, heart};
 
 const EXIT_INVALID_INPUT: u8 = 2;
 
@@ -49,6 +49,11 @@ fn run(command: Command, mode: &OutputMode) -> Result<String, AppError> {
         Command::ChadsVasc(args) => {
             let input = args.into_input(&reader, &AppError::InputParse)?;
             let result = chadsvasc::calculate(&input).map_err(AppError::Validation)?;
+            format_score(&result, mode).map_err(AppError::Validation)
+        }
+        Command::Heart(args) => {
+            let input = args.into_input(&reader, &AppError::InputParse)?;
+            let result = heart::calculate(&input).map_err(AppError::Validation)?;
             format_score(&result, mode).map_err(AppError::Validation)
         }
     }

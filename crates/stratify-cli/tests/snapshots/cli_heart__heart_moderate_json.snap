@@ -1,0 +1,61 @@
+---
+source: crates/stratify-cli/tests/cli_heart.rs
+expression: parsed
+---
+{
+  "breakdown": [
+    {
+      "contribution": 1.0,
+      "input": "moderately_suspicious",
+      "name": "History (H)"
+    },
+    {
+      "contribution": 1.0,
+      "input": "non_specific_repolarization",
+      "name": "ECG (E)"
+    },
+    {
+      "contribution": 1.0,
+      "input": "58 years",
+      "name": "Age (A)"
+    },
+    {
+      "contribution": 1.0,
+      "input": "2 risk factor(s)",
+      "name": "Risk factors (R)"
+    },
+    {
+      "contribution": 1.0,
+      "input": "mildly_elevated (1-3x ULN)",
+      "name": "Troponin (T)"
+    }
+  ],
+  "citations": [
+    {
+      "authors": "Six AJ, Backus BE, Kelder JC",
+      "journal": "Netherlands Heart Journal",
+      "pmid": "18566672",
+      "title": "Chest pain in the emergency room: value of the HEART score",
+      "year": 2008
+    },
+    {
+      "authors": "Backus BE, Six AJ, Kelder JC, et al.",
+      "journal": "International Journal of Cardiology",
+      "pmid": "23465250",
+      "title": "A prospective validation of the HEART score for chest pain patients at the emergency department",
+      "year": 2013
+    }
+  ],
+  "disclaimer": "Clinical decision support only; verify all inputs and apply clinical judgment.",
+  "formula_version": "Six et al. 2008 / Backus et al. 2013",
+  "interpretation": "Moderate short-term MACE risk. Consider hospital admission/observation, serial troponins, and non-invasive ischemia testing.",
+  "risk_estimate": "12.0%-16.6% 6-week MACE risk",
+  "risk_tier": "moderate",
+  "score": 5.0,
+  "score_id": "heart",
+  "score_name": "HEART Score",
+  "score_range": {
+    "max": 10.0,
+    "min": 0.0
+  }
+}
