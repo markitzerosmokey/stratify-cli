@@ -1,0 +1,66 @@
+---
+source: crates/stratify-cli/tests/cli_chadsvasc.rs
+expression: parsed
+---
+{
+  "breakdown": [
+    {
+      "contribution": 0.0,
+      "input": "false",
+      "name": "Congestive heart failure (C)"
+    },
+    {
+      "contribution": 1.0,
+      "input": "true",
+      "name": "Hypertension (H)"
+    },
+    {
+      "contribution": 1.0,
+      "input": "72 years",
+      "name": "Age (A2 / A)",
+      "note": "Age 65-74 contributes +1 (A)"
+    },
+    {
+      "contribution": 1.0,
+      "input": "true",
+      "name": "Diabetes mellitus (D)"
+    },
+    {
+      "contribution": 0.0,
+      "input": "false",
+      "name": "Stroke / TIA / thromboembolism (S2)"
+    },
+    {
+      "contribution": 0.0,
+      "input": "false",
+      "name": "Vascular disease (V)"
+    },
+    {
+      "contribution": 1.0,
+      "input": "female",
+      "name": "Sex category (Sc)",
+      "note": "Female sex adds +1 as a risk modifier when >=1 non-sex factor is present"
+    }
+  ],
+  "citations": [
+    {
+      "authors": "Lip GYH, Nieuwlaat R, Pisters R, Lane DA, Crijns HJGM",
+      "journal": "Chest",
+      "pmid": "19762550",
+      "title": "Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation using a novel risk factor-based approach: the Euro Heart Survey on Atrial Fibrillation",
+      "year": 2010
+    }
+  ],
+  "disclaimer": "Clinical decision support only; verify all inputs and apply clinical judgment.",
+  "formula_version": "Lip et al. 2010 (ACC/AHA & ESC sex-specific thresholds)",
+  "interpretation": "Elevated stroke risk (>=2 non-sex risk factors). Oral anticoagulation is generally recommended unless contraindicated.",
+  "risk_estimate": "4.0% adjusted annual stroke/thromboembolism risk",
+  "risk_tier": "high",
+  "score": 4.0,
+  "score_id": "chadsvasc",
+  "score_name": "CHA2DS2-VASc",
+  "score_range": {
+    "max": 9.0,
+    "min": 0.0
+  }
+}

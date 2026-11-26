@@ -1,0 +1,39 @@
+# Default task: run the full quality gate
+default: check
+
+# Format code
+fmt:
+    cargo fmt --all
+
+# Check formatting without modifying files
+fmt-check:
+    cargo fmt --all -- --check
+
+# Run Clippy with all warnings treated as errors
+lint:
+    cargo clippy --workspace --all-targets -- -D warnings
+
+# Run tests with cargo-nextest (falls back to cargo test if nextest unavailable)
+test:
+    cargo nextest run --workspace
+
+# Check insta snapshots without modifying them
+snapshots:
+    cargo insta test --workspace --check
+
+# Audit dependencies for licenses, advisories, and unused crates
+audit:
+    cargo deny check
+    cargo machete
+
+# Full local & CI quality bar
+check: fmt-check lint test audit
+
+# Build release binary and install locally to ~/.cargo/bin/stratify
+install:
+    cargo install --path crates/stratify-cli --locked
+
+# Smoke-test the stdio MCP server end-to-end
+mcp-smoke:
+    cargo build --bin stratify
+    printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke","version":"0.1.0"}}}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"calculate_meld3","arguments":{"sex":"female","bilirubin_mg_dl":2.4,"inr":1.6,"creatinine_mg_dl":1.8,"sodium_meq_l":131.0,"albumin_g_dl":2.8,"dialysis":false}}}\n' | ./target/debug/stratify mcp
