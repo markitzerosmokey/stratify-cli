@@ -2,6 +2,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use stratify_core::Sex;
 use stratify_core::scores::chadsvasc::ChadsVascInput;
 use stratify_core::scores::heart::{EcgFinding, HeartInput, HistorySuspicion, TroponinLevel};
+use stratify_core::scores::meld::{Meld3Input, MeldNaInput};
 
 /// Fast, deterministic internal medicine risk stratification CLI and MCP server.
 #[derive(Debug, Parser)]
@@ -39,6 +40,14 @@ pub enum Command {
     /// Calculate the HEART score for 6-week MACE risk in undifferentiated chest pain.
     #[command(name = "heart")]
     Heart(HeartArgs),
+
+    /// Calculate the OPTN/UNOS MELD-Na score (2016) for liver disease severity (US units).
+    #[command(name = "meld-na")]
+    MeldNa(MeldNaArgs),
+
+    /// Calculate the OPTN/UNOS MELD 3.0 score (2023) for liver disease severity (US units).
+    #[command(name = "meld3", alias = "meld-3")]
+    Meld3(Meld3Args),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -275,6 +284,147 @@ impl HeartArgs {
             risk_factors,
             atherosclerotic_disease: self.atherosclerotic_disease,
             troponin,
+        })
+    }
+}
+
+#[derive(Debug, Args)]
+pub struct MeldNaArgs {
+    /// Read JSON input from a file path or '-' for stdin (overrides individual flags).
+    #[arg(long, value_name = "PATH|-")]
+    pub input: Option<String>,
+
+    /// Total serum bilirubin in mg/dL (US units; floored at 1.0).
+    #[arg(long, alias = "bilirubin-mg-dl", required_unless_present = "input")]
+    pub bilirubin: Option<f64>,
+
+    /// International Normalized Ratio (floored at 1.0).
+    #[arg(long, required_unless_present = "input")]
+    pub inr: Option<f64>,
+
+    /// Serum creatinine in mg/dL (US units; clamped 1.0-4.0 or 4.0 on dialysis).
+    #[arg(long, alias = "creatinine-mg-dl", required_unless_present = "input")]
+    pub creatinine: Option<f64>,
+
+    /// Serum sodium in mEq/L (clamped 125-137).
+    #[arg(long, alias = "sodium-meq-l", required_unless_present = "input")]
+    pub sodium: Option<f64>,
+
+    /// Dialysis >=2 times in the past 7 days or CVVHD >=24h (sets creatinine to 4.0 mg/dL).
+    #[arg(long)]
+    pub dialysis: bool,
+}
+
+impl MeldNaArgs {
+    pub fn into_input<E>(
+        self,
+        json_reader: &dyn Fn(&str) -> Result<String, E>,
+        parse_err: &dyn Fn(String) -> E,
+    ) -> Result<MeldNaInput, E> {
+        if let Some(source) = self.input {
+            let raw = json_reader(&source)?;
+            return serde_json::from_str::<MeldNaInput>(&raw)
+                .map_err(|e| parse_err(format!("invalid JSON input for meld-na: {e}")));
+        }
+
+        let bilirubin_mg_dl = self
+            .bilirubin
+            .ok_or_else(|| parse_err("missing required flag '--bilirubin'".to_string()))?;
+        let inr = self
+            .inr
+            .ok_or_else(|| parse_err("missing required flag '--inr'".to_string()))?;
+        let creatinine_mg_dl = self
+            .creatinine
+            .ok_or_else(|| parse_err("missing required flag '--creatinine'".to_string()))?;
+        let sodium_meq_l = self
+            .sodium
+            .ok_or_else(|| parse_err("missing required flag '--sodium'".to_string()))?;
+
+        Ok(MeldNaInput {
+            bilirubin_mg_dl,
+            inr,
+            creatinine_mg_dl,
+            sodium_meq_l,
+            dialysis: self.dialysis,
+        })
+    }
+}
+
+#[derive(Debug, Args)]
+pub struct Meld3Args {
+    /// Read JSON input from a file path or '-' for stdin (overrides individual flags).
+    #[arg(long, value_name = "PATH|-")]
+    pub input: Option<String>,
+
+    /// Biological sex (female adds +1.33 in adult MELD 3.0).
+    #[arg(long, value_enum, required_unless_present = "input")]
+    pub sex: Option<SexArg>,
+
+    /// Total serum bilirubin in mg/dL (US units; floored at 1.0).
+    #[arg(long, alias = "bilirubin-mg-dl", required_unless_present = "input")]
+    pub bilirubin: Option<f64>,
+
+    /// International Normalized Ratio (floored at 1.0).
+    #[arg(long, required_unless_present = "input")]
+    pub inr: Option<f64>,
+
+    /// Serum creatinine in mg/dL (US units; clamped 1.0-3.0 or 3.0 on dialysis).
+    #[arg(long, alias = "creatinine-mg-dl", required_unless_present = "input")]
+    pub creatinine: Option<f64>,
+
+    /// Serum sodium in mEq/L (clamped 125-137).
+    #[arg(long, alias = "sodium-meq-l", required_unless_present = "input")]
+    pub sodium: Option<f64>,
+
+    /// Serum albumin in g/dL (US units; clamped 1.5-3.5).
+    #[arg(long, alias = "albumin-g-dl", required_unless_present = "input")]
+    pub albumin: Option<f64>,
+
+    /// Dialysis >=2 times in the past 7 days or CVVHD >=24h (sets creatinine to 3.0 mg/dL).
+    #[arg(long)]
+    pub dialysis: bool,
+}
+
+impl Meld3Args {
+    pub fn into_input<E>(
+        self,
+        json_reader: &dyn Fn(&str) -> Result<String, E>,
+        parse_err: &dyn Fn(String) -> E,
+    ) -> Result<Meld3Input, E> {
+        if let Some(source) = self.input {
+            let raw = json_reader(&source)?;
+            return serde_json::from_str::<Meld3Input>(&raw)
+                .map_err(|e| parse_err(format!("invalid JSON input for meld3: {e}")));
+        }
+
+        let sex = self
+            .sex
+            .ok_or_else(|| parse_err("missing required flag '--sex'".to_string()))?
+            .into();
+        let bilirubin_mg_dl = self
+            .bilirubin
+            .ok_or_else(|| parse_err("missing required flag '--bilirubin'".to_string()))?;
+        let inr = self
+            .inr
+            .ok_or_else(|| parse_err("missing required flag '--inr'".to_string()))?;
+        let creatinine_mg_dl = self
+            .creatinine
+            .ok_or_else(|| parse_err("missing required flag '--creatinine'".to_string()))?;
+        let sodium_meq_l = self
+            .sodium
+            .ok_or_else(|| parse_err("missing required flag '--sodium'".to_string()))?;
+        let albumin_g_dl = self
+            .albumin
+            .ok_or_else(|| parse_err("missing required flag '--albumin'".to_string()))?;
+
+        Ok(Meld3Input {
+            sex,
+            bilirubin_mg_dl,
+            inr,
+            creatinine_mg_dl,
+            sodium_meq_l,
+            albumin_g_dl,
+            dialysis: self.dialysis,
         })
     }
 }

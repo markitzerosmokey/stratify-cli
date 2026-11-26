@@ -1,0 +1,79 @@
+---
+source: crates/stratify-cli/tests/cli_meld.rs
+expression: parsed
+---
+{
+  "breakdown": [
+    {
+      "contribution": 6.0,
+      "input": "constant",
+      "name": "Baseline intercept"
+    },
+    {
+      "contribution": 1.33,
+      "input": "female",
+      "name": "Sex (female term)",
+      "note": "Adds +1.33 in MELD 3.0"
+    },
+    {
+      "contribution": 3.99,
+      "input": "2.40 mg/dL",
+      "name": "Total bilirubin"
+    },
+    {
+      "contribution": 4.92,
+      "input": "131.0 mEq/L",
+      "name": "Serum sodium"
+    },
+    {
+      "contribution": -1.26,
+      "input": "(137 - 131.0) * ln(2.40)",
+      "name": "Sodium x Bilirubin interaction"
+    },
+    {
+      "contribution": 4.27,
+      "input": "1.60",
+      "name": "INR"
+    },
+    {
+      "contribution": 6.55,
+      "input": "1.80 mg/dL",
+      "name": "Serum creatinine"
+    },
+    {
+      "contribution": 1.3,
+      "input": "2.80 g/dL",
+      "name": "Serum albumin"
+    },
+    {
+      "contribution": -0.75,
+      "input": "(3.5 - 2.80) * ln(1.80)",
+      "name": "Albumin x Creatinine interaction"
+    }
+  ],
+  "citations": [
+    {
+      "authors": "Kim WR, Mannalithara A, Heimbach JK, et al.",
+      "journal": "Gastroenterology",
+      "pmid": "34481845",
+      "title": "MELD 3.0: The Model for End-Stage Liver Disease Updated for the Modern Era",
+      "year": 2021
+    }
+  ],
+  "disclaimer": "Clinical decision support only; verify all inputs and apply clinical judgment.",
+  "formula_version": "OPTN 2023 / Kim et al. 2021",
+  "interpretation": "High 90-day mortality risk. Active transplant center management and close monitoring for hepatic decompensation.",
+  "notes": [
+    "Validated for adult patients (>=18 years) per OPTN policy."
+  ],
+  "raw_score": 26.34,
+  "risk_estimate": "~19.6% estimated 90-day mortality",
+  "risk_tier": "high",
+  "score": 26.0,
+  "score_id": "meld3",
+  "score_name": "MELD 3.0",
+  "score_range": {
+    "max": 40.0,
+    "min": 6.0
+  }
+}
