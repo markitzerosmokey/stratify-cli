@@ -10,7 +10,6 @@ use serde_json::Value;
 pub struct ScoreInfo {
     pub id: &'static str,
     pub name: &'static str,
-    pub mcp_tool_name: &'static str,
     pub category: &'static str,
     pub formula_version: &'static str,
     pub summary: &'static str,
@@ -21,7 +20,6 @@ const CATALOG: &[ScoreInfo] = &[
     ScoreInfo {
         id: "chadsvasc",
         name: "CHA2DS2-VASc",
-        mcp_tool_name: "calculate_chadsvasc",
         category: "Cardiology / Anticoagulation",
         formula_version: "Lip et al. 2010",
         summary: "Annual stroke and thromboembolism risk in adult non-valvular atrial fibrillation (0-9).",
@@ -30,7 +28,6 @@ const CATALOG: &[ScoreInfo] = &[
     ScoreInfo {
         id: "heart",
         name: "HEART Score",
-        mcp_tool_name: "calculate_heart",
         category: "Cardiology / Chest Pain",
         formula_version: "Six et al. 2008 / Backus et al. 2013",
         summary: "6-week major adverse cardiac event (MACE) risk for undifferentiated chest pain (0-10).",
@@ -39,7 +36,6 @@ const CATALOG: &[ScoreInfo] = &[
     ScoreInfo {
         id: "meld-na",
         name: "MELD-Na",
-        mcp_tool_name: "calculate_meld_na",
         category: "Hepatology",
         formula_version: "OPTN/UNOS 2016",
         summary: "90-day mortality risk in end-stage liver disease using bilirubin, INR, creatinine, and sodium (6-40).",
@@ -48,7 +44,6 @@ const CATALOG: &[ScoreInfo] = &[
     ScoreInfo {
         id: "meld3",
         name: "MELD 3.0",
-        mcp_tool_name: "calculate_meld3",
         category: "Hepatology",
         formula_version: "OPTN 2023 / Kim et al. 2021",
         summary: "Current OPTN liver mortality score incorporating sex, bilirubin, sodium, INR, creatinine, and albumin (6-40).",
@@ -61,20 +56,18 @@ pub fn all_scores() -> &'static [ScoreInfo] {
     CATALOG
 }
 
-/// Finds a score catalog entry by CLI ID or MCP tool name.
-pub fn find_score(id_or_tool: &str) -> Option<&'static ScoreInfo> {
-    CATALOG
-        .iter()
-        .find(|s| s.id == id_or_tool || s.mcp_tool_name == id_or_tool)
+/// Finds a score catalog entry by its canonical score ID.
+pub fn find_score(id: &str) -> Option<&'static ScoreInfo> {
+    CATALOG.iter().find(|s| s.id == id)
 }
 
 /// Returns the JSON Schema for a score's exact input contract.
 pub fn input_schema(score_id: &str) -> Result<Value, StratifyError> {
     let schema = match score_id {
-        "chadsvasc" | "calculate_chadsvasc" => schema_for!(chadsvasc::ChadsVascInput),
-        "heart" | "calculate_heart" => schema_for!(heart::HeartInput),
-        "meld-na" | "calculate_meld_na" => schema_for!(meld::MeldNaInput),
-        "meld3" | "meld-3" | "calculate_meld3" => schema_for!(meld::Meld3Input),
+        "chadsvasc" => schema_for!(chadsvasc::ChadsVascInput),
+        "heart" => schema_for!(heart::HeartInput),
+        "meld-na" => schema_for!(meld::MeldNaInput),
+        "meld3" => schema_for!(meld::Meld3Input),
         _ => {
             return Err(StratifyError::UnknownScore {
                 id: score_id.to_string(),
@@ -87,12 +80,10 @@ pub fn input_schema(score_id: &str) -> Result<Value, StratifyError> {
     })
 }
 
-/// Dispatches a score calculation directly from a JSON object payload.
-///
-/// Used by the MCP server to guarantee exact validation and formula parity with the CLI.
+/// Dispatches a pure score calculation directly from a JSON object payload.
 pub fn calculate_from_json(score_id: &str, payload: Value) -> Result<ScoreResult, StratifyError> {
     match score_id {
-        "chadsvasc" | "calculate_chadsvasc" => {
+        "chadsvasc" => {
             let input: chadsvasc::ChadsVascInput =
                 serde_json::from_value(payload).map_err(|e| {
                     StratifyError::invalid_input(
@@ -104,7 +95,7 @@ pub fn calculate_from_json(score_id: &str, payload: Value) -> Result<ScoreResult
                 })?;
             chadsvasc::calculate(&input)
         }
-        "heart" | "calculate_heart" => {
+        "heart" => {
             let input: heart::HeartInput = serde_json::from_value(payload).map_err(|e| {
                 StratifyError::invalid_input(
                     "arguments",
@@ -115,7 +106,7 @@ pub fn calculate_from_json(score_id: &str, payload: Value) -> Result<ScoreResult
             })?;
             heart::calculate(&input)
         }
-        "meld-na" | "calculate_meld_na" => {
+        "meld-na" => {
             let input: meld::MeldNaInput = serde_json::from_value(payload).map_err(|e| {
                 StratifyError::invalid_input(
                     "arguments",
@@ -126,7 +117,7 @@ pub fn calculate_from_json(score_id: &str, payload: Value) -> Result<ScoreResult
             })?;
             meld::calculate_meld_na(&input)
         }
-        "meld3" | "meld-3" | "calculate_meld3" => {
+        "meld3" => {
             let input: meld::Meld3Input = serde_json::from_value(payload).map_err(|e| {
                 StratifyError::invalid_input(
                     "arguments",
@@ -154,7 +145,6 @@ mod tests {
         assert_eq!(all_scores().len(), 4);
         for info in all_scores() {
             assert!(find_score(info.id).is_some());
-            assert!(find_score(info.mcp_tool_name).is_some());
             let schema = input_schema(info.id).unwrap();
             assert_eq!(schema["type"], "object");
             assert!(schema["properties"].is_object());
@@ -172,7 +162,7 @@ mod tests {
     #[test]
     fn calculate_from_json_dispatches_meld3() {
         let res = calculate_from_json(
-            "calculate_meld3",
+            "meld3",
             json!({
                 "sex": "female",
                 "bilirubin_mg_dl": 2.4,

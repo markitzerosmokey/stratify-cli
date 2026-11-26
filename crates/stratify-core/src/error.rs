@@ -16,7 +16,7 @@ pub enum StratifyError {
         message: String,
     },
 
-    #[error("unknown score '{id}'; run `stratify list` to see available scores")]
+    #[error("unknown score '{id}'")]
     UnknownScore { id: String },
 }
 

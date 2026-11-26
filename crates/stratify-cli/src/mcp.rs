@@ -115,7 +115,7 @@ fn handle_tools_list(id: &Value) -> Value {
             })
         });
         tools.push(json!({
-            "name": info.mcp_tool_name,
+            "name": tool_name_for(info.id),
             "description": format!("{} ({}). {} {}", info.name, info.formula_version, info.summary, info.units_note),
             "inputSchema": schema,
             "annotations": read_only_annotations()
@@ -136,12 +136,13 @@ fn handle_tools_call(id: &Value, params: &Value) -> Value {
         return jsonrpc_result(id, &tool_success(&payload));
     }
 
+    let score_id = score_id_from_tool(name);
     let arguments = params
         .get("arguments")
         .cloned()
         .unwrap_or_else(|| json!({}));
 
-    match registry::calculate_from_json(name, arguments) {
+    match registry::calculate_from_json(&score_id, arguments) {
         Ok(result) => {
             let text = serde_json::to_string_pretty(&result)
                 .unwrap_or_else(|_| format!("{{\"score\":{}}}", result.score));
@@ -158,6 +159,17 @@ fn handle_tools_call(id: &Value, params: &Value) -> Value {
             )
         }
     }
+}
+
+fn tool_name_for(score_id: &str) -> String {
+    format!("calculate_{}", score_id.replace('-', "_"))
+}
+
+fn score_id_from_tool(tool_name: &str) -> String {
+    tool_name
+        .strip_prefix("calculate_")
+        .unwrap_or(tool_name)
+        .replace('_', "-")
 }
 
 fn read_only_annotations() -> Value {
