@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Write as _;
-use stratify_core::{ScoreInfo, ScoreResult, StratifyError};
+use stratify_core::{CompactScoreResult, ScoreInfo, ScoreResult, StratifyError};
 
 /// Output mode resolved from global CLI flags.
 #[derive(Debug, Clone)]
@@ -30,6 +30,22 @@ impl OutputMode {
     }
 }
 
+/// Formats a `CompactScoreResult` as pretty-printed JSON (`--compact`).
+pub fn format_compact(result: &CompactScoreResult) -> Result<String, StratifyError> {
+    serialize_pretty(result)
+}
+
+/// Formats a projected subset of top-level `ScoreResult` fields as compact single-line JSON (used in `--batch --select`).
+pub fn format_select_compact(
+    result: &ScoreResult,
+    fields: &[String],
+) -> Result<String, StratifyError> {
+    let projected = project_fields(result, fields)?;
+    serde_json::to_string(&Value::Object(projected)).map_err(|e| {
+        StratifyError::invalid_input("output", "<result>", "valid JSON", e.to_string())
+    })
+}
+
 /// Formats a `ScoreResult` according to the requested output mode.
 pub fn format_score(result: &ScoreResult, mode: &OutputMode) -> Result<String, StratifyError> {
     match mode {
@@ -51,6 +67,9 @@ pub fn format_score_list(scores: &[ScoreInfo], mode: &OutputMode) -> Result<Stri
     for s in scores {
         let _ = writeln!(out, "  {:10}  {} ({})", s.id, s.name, s.formula_version);
         let _ = writeln!(out, "              {}", s.summary);
+        if !s.variants.is_empty() {
+            let _ = writeln!(out, "              Variants: {}", s.variants.join(", "));
+        }
         let _ = writeln!(out, "              Units: {}\n", s.units_note);
     }
     let _ = write!(
@@ -67,6 +86,14 @@ fn serialize_pretty<T: Serialize>(value: &T) -> Result<String, StratifyError> {
 }
 
 fn format_select(result: &ScoreResult, fields: &[String]) -> Result<String, StratifyError> {
+    let projected = project_fields(result, fields)?;
+    serialize_pretty(&Value::Object(projected))
+}
+
+fn project_fields(
+    result: &ScoreResult,
+    fields: &[String],
+) -> Result<Map<String, Value>, StratifyError> {
     let full = serde_json::to_value(result).map_err(|e| {
         StratifyError::invalid_input("output", "<result>", "valid JSON", e.to_string())
     })?;
@@ -84,6 +111,10 @@ fn format_select(result: &ScoreResult, fields: &[String]) -> Result<String, Stra
         let key = field.trim();
         if let Some(val) = obj.get(key) {
             projected.insert(key.to_string(), val.clone());
+        } else if matches!(key, "variant" | "raw_score") {
+            projected.insert(key.to_string(), Value::Null);
+        } else if key == "notes" {
+            projected.insert(key.to_string(), Value::Array(Vec::new()));
         } else {
             let valid_keys = obj.keys().cloned().collect::<Vec<_>>().join(", ");
             return Err(StratifyError::invalid_input(
@@ -95,7 +126,7 @@ fn format_select(result: &ScoreResult, fields: &[String]) -> Result<String, Stra
         }
     }
 
-    serialize_pretty(&Value::Object(projected))
+    Ok(projected)
 }
 
 fn format_human(result: &ScoreResult) -> String {
@@ -109,11 +140,21 @@ fn format_human(result: &ScoreResult) -> String {
         format_number(result.score_range.max),
         result.risk_tier,
     );
+    if let Some(variant) = &result.variant {
+        let _ = writeln!(out, "Variant:        {variant}");
+    }
     if let Some(raw) = result.raw_score {
         let _ = writeln!(out, "Raw score:      {raw:.2}");
     }
     let _ = writeln!(out, "Risk estimate:  {}", result.risk_estimate);
     let _ = writeln!(out, "Interpretation: {}", result.interpretation);
+
+    if !result.flags.is_empty() {
+        let _ = writeln!(out, "\nFlags:");
+        for flag in &result.flags {
+            let _ = writeln!(out, "  ! {flag}");
+        }
+    }
 
     if !result.breakdown.is_empty() {
         let _ = writeln!(out, "\nBreakdown:");
@@ -143,7 +184,7 @@ fn format_human(result: &ScoreResult) -> String {
 
     if !result.citations.is_empty() {
         let _ = writeln!(out, "\nReferences:");
-        for cite in &result.citations {
+        for cite in result.citations.iter() {
             let pmid = cite
                 .pmid
                 .as_ref()

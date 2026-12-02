@@ -17,7 +17,8 @@ expression: parsed
     {
       "contribution": 1.0,
       "input": "58 years",
-      "name": "Age (A)"
+      "name": "Age (A)",
+      "note": "Age 45-64 contributes +1"
     },
     {
       "contribution": 1.0,
@@ -34,7 +35,7 @@ expression: parsed
     {
       "authors": "Six AJ, Backus BE, Kelder JC",
       "journal": "Netherlands Heart Journal",
-      "pmid": "18566672",
+      "pmid": "18665203",
       "title": "Chest pain in the emergency room: value of the HEART score",
       "year": 2008
     },
@@ -44,12 +45,30 @@ expression: parsed
       "pmid": "23465250",
       "title": "A prospective validation of the HEART score for chest pain patients at the emergency department",
       "year": 2013
+    },
+    {
+      "authors": "Mahler SA, Riley RF, Hiestand BC, et al.",
+      "journal": "Circulation: Cardiovascular Quality and Outcomes",
+      "pmid": "25737484",
+      "title": "The HEART Pathway randomized trial: identifying emergency department patients with acute chest pain for early discharge",
+      "year": 2015
+    },
+    {
+      "authors": "Gulati M, Levy PD, Mukherjee D, et al.",
+      "journal": "Circulation",
+      "pmid": "34709879",
+      "title": "2021 AHA/ACC/ASE/CHEST/SAEM/SCCT/SCMR Guideline for the Evaluation and Diagnosis of Chest Pain",
+      "year": 2021
     }
   ],
   "disclaimer": "Clinical decision support only; verify all inputs and apply clinical judgment.",
-  "formula_version": "Six et al. 2008 / Backus et al. 2013",
-  "interpretation": "Moderate short-term MACE risk. Consider hospital admission/observation, serial troponins, and non-invasive ischemia testing.",
-  "risk_estimate": "12.0%-16.6% 6-week MACE risk",
+  "flags": [],
+  "formula_version": "Six et al. 2008 / Backus et al. 2013 / HEART Pathway (heart_pathway)",
+  "interpretation": "Moderate short-term MACE risk. Admit or observe for serial troponins, cardiology/inpatient evaluation, and non-invasive or invasive ischemia testing.",
+  "notes": [
+    "Per Backus et al. 2013, bundle branch block, LVH, digoxin repolarization changes, and paced rhythms are scored as 1 point (non-specific repolarization), not 2 points."
+  ],
+  "risk_estimate": "16.6% 6-week MACE risk (Backus et al. 2013; 12.0%-16.6% across validation cohorts)",
   "risk_tier": "moderate",
   "score": 5.0,
   "score_id": "heart",
@@ -57,5 +76,6 @@ expression: parsed
   "score_range": {
     "max": 10.0,
     "min": 0.0
-  }
+  },
+  "variant": "heart_pathway"
 }

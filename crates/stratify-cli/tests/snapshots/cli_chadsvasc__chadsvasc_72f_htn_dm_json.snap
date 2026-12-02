@@ -7,7 +7,7 @@ expression: parsed
     {
       "contribution": 0.0,
       "input": "false",
-      "name": "Congestive heart failure (C)"
+      "name": "Congestive heart failure / LV dysfunction (C)"
     },
     {
       "contribution": 1.0,
@@ -28,12 +28,12 @@ expression: parsed
     {
       "contribution": 0.0,
       "input": "false",
-      "name": "Stroke / TIA / thromboembolism (S2)"
+      "name": "Stroke / TIA / arterial thromboembolism (S2)"
     },
     {
       "contribution": 0.0,
       "input": "false",
-      "name": "Vascular disease (V)"
+      "name": "Vascular disease: prior MI / PAD / aortic plaque (V)"
     },
     {
       "contribution": 1.0,
@@ -49,12 +49,37 @@ expression: parsed
       "pmid": "19762550",
       "title": "Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation using a novel risk factor-based approach: the Euro Heart Survey on Atrial Fibrillation",
       "year": 2010
+    },
+    {
+      "authors": "Friberg L, Rosenqvist M, Lip GYH",
+      "journal": "European Heart Journal",
+      "pmid": "22246443",
+      "title": "Evaluation of risk stratification schemes for ischaemic stroke and bleeding in 182 678 patients with atrial fibrillation: the Swedish Atrial Fibrillation cohort study",
+      "year": 2012
+    },
+    {
+      "authors": "Joglar JA, Chung MK, Armbruster AL, et al.",
+      "journal": "Circulation",
+      "pmid": "38033089",
+      "title": "2023 ACC/AHA/ACCP/HRS Guideline for the Diagnosis and Management of Atrial Fibrillation",
+      "year": 2024
+    },
+    {
+      "authors": "Van Gelder IC, Rienstra M, Bunting KV, et al.",
+      "journal": "European Heart Journal",
+      "pmid": "39210723",
+      "title": "2024 ESC Guidelines for the management of atrial fibrillation",
+      "year": 2024
     }
   ],
   "disclaimer": "Clinical decision support only; verify all inputs and apply clinical judgment.",
-  "formula_version": "Lip et al. 2010 (ACC/AHA & ESC sex-specific thresholds)",
-  "interpretation": "Elevated stroke risk (>=2 non-sex risk factors). Oral anticoagulation is generally recommended unless contraindicated.",
-  "risk_estimate": "4.0% adjusted annual stroke/thromboembolism risk",
+  "flags": [],
+  "formula_version": "Lip et al. 2010 / Friberg et al. 2012 / 2023 ACC/AHA (chadsvasc)",
+  "interpretation": "Elevated stroke risk (>=2 non-sex risk factors; >=2%/year). Oral anticoagulation (DOAC preferred over warfarin) is recommended (ACC/AHA Class I) unless contraindicated.",
+  "notes": [
+    "Equivalent non-sex score (2024 ESC CHA2DS2-VA) = 3 / 8."
+  ],
+  "risk_estimate": "4.8% annual ischemic stroke risk (6.7% stroke/TIA/systemic embolism; Friberg et al. 2012)",
   "risk_tier": "high",
   "score": 4.0,
   "score_id": "chadsvasc",
@@ -62,5 +87,6 @@ expression: parsed
   "score_range": {
     "max": 9.0,
     "min": 0.0
-  }
+  },
+  "variant": "chadsvasc"
 }

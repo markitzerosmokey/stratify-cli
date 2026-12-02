@@ -22,6 +22,22 @@ fn list_json_returns_all_four_scores() {
     assert_eq!(scores.len(), 4);
     let ids: Vec<&str> = scores.iter().map(|s| s["id"].as_str().unwrap()).collect();
     assert_eq!(ids, vec!["chadsvasc", "heart", "meld-na", "meld3"]);
+    assert_eq!(
+        scores[0]["variants"],
+        serde_json::json!(["chadsvasc", "chadsva"])
+    );
+    assert_eq!(
+        scores[1]["variants"],
+        serde_json::json!(["heart_pathway", "classic"])
+    );
+    assert_eq!(
+        scores[2]["variants"],
+        serde_json::json!(["meld_na", "meld"])
+    );
+    assert_eq!(
+        scores[3]["variants"],
+        serde_json::json!(["with_albumin", "without_albumin"])
+    );
 }
 
 #[test]
@@ -37,6 +53,45 @@ fn schema_command_returns_valid_json_schema_and_rejects_unknown() {
     let schema: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(schema["type"], "object");
     assert!(schema["properties"]["albumin"].is_object());
+    assert!(schema["properties"]["variant"].is_object());
+    assert_eq!(schema["then"]["required"], serde_json::json!(["albumin"]));
+
+    let chads_out = stratify()
+        .args(["schema", "chadsvasc"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let chads_schema: Value = serde_json::from_slice(&chads_out).unwrap();
+    assert!(chads_schema["properties"]["variant"].is_object());
+    assert!(chads_schema["properties"]["sex"].is_object());
+    assert_eq!(chads_schema["then"]["required"], serde_json::json!(["sex"]));
+
+    let heart_out = stratify()
+        .args(["schema", "heart"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let heart_schema: Value = serde_json::from_slice(&heart_out).unwrap();
+    assert!(heart_schema["properties"]["variant"].is_object());
+
+    let meld_na_out = stratify()
+        .args(["schema", "meld-na"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let meld_na_schema: Value = serde_json::from_slice(&meld_na_out).unwrap();
+    assert!(meld_na_schema["properties"]["variant"].is_object());
+    assert!(meld_na_schema["properties"]["sodium"].is_object());
+    assert_eq!(
+        meld_na_schema["then"]["required"],
+        serde_json::json!(["sodium"])
+    );
 
     stratify()
         .args(["schema", "unknown-score", "--json"])
@@ -54,7 +109,7 @@ fn mcp_subprocess_handles_initialize_list_and_call() {
         "\n",
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
         "\n",
-        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"calculate_heart","arguments":{"history":"moderately_suspicious","ecg":"non_specific_repolarization","age":58,"risk_factors":2,"atherosclerotic_disease":false,"troponin":"mildly_elevated"}}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"calculate_heart","arguments":{"variant":"heart_pathway","history":"moderately_suspicious","ecg":"non_specific_repolarization","age":58,"risk_factors":2,"atherosclerotic_disease":false,"troponin":"mildly_elevated","stemi":false}}}"#,
         "\n"
     );
 

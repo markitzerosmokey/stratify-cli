@@ -13,7 +13,7 @@ expression: parsed
       "contribution": 1.33,
       "input": "female",
       "name": "Sex (female term)",
-      "note": "Adds +1.33 in MELD 3.0"
+      "note": "Adds +1.33 in MELD 3.0 (with_albumin)"
     },
     {
       "contribution": 3.99,
@@ -58,16 +58,35 @@ expression: parsed
       "pmid": "34481845",
       "title": "MELD 3.0: The Model for End-Stage Liver Disease Updated for the Modern Era",
       "year": 2021
+    },
+    {
+      "authors": "Wiesner R, Edwards E, Freeman R, et al.",
+      "journal": "Gastroenterology",
+      "pmid": "12512033",
+      "title": "Model for end-stage liver disease (MELD) and allocation of donor livers",
+      "year": 2003
+    },
+    {
+      "authors": "Merion RM, Schaubel DE, Dykstra DM, Freeman RB, Port FK, Wolfe RA",
+      "journal": "American Journal of Transplantation",
+      "pmid": "15643990",
+      "title": "The survival benefit of liver transplantation",
+      "year": 2005
+    },
+    {
+      "authors": "Martin P, DiMartini A, Feng S, Brown R Jr, Fallon M",
+      "journal": "Hepatology",
+      "pmid": "24716201",
+      "title": "Evaluation for liver transplantation in adults: 2013 practice guideline by the American Association for the Study of Liver Diseases and the American Society of Transplantation",
+      "year": 2014
     }
   ],
   "disclaimer": "Clinical decision support only; verify all inputs and apply clinical judgment.",
-  "formula_version": "OPTN 2023 / Kim et al. 2021",
-  "interpretation": "High 90-day mortality risk. Active transplant center management and close monitoring for hepatic decompensation.",
-  "notes": [
-    "Validated for adult patients (>=18 years) per OPTN policy."
-  ],
+  "flags": [],
+  "formula_version": "OPTN Policy 9.1.D (2023) / Kim et al. 2021 (with_albumin)",
+  "interpretation": "High 90-day waitlist mortality risk (house tier band 20-29, adapted from Wiesner et al. 2003). Active transplant center management and close monitoring for hepatic decompensation (house summary).",
   "raw_score": 26.34,
-  "risk_estimate": "~19.6% estimated 90-day mortality",
+  "risk_estimate": "14.6% estimated 90-day waitlist mortality (Kim et al. 2021)",
   "risk_tier": "high",
   "score": 26.0,
   "score_id": "meld3",
@@ -75,5 +94,6 @@ expression: parsed
   "score_range": {
     "max": 40.0,
     "min": 6.0
-  }
+  },
+  "variant": "with_albumin"
 }

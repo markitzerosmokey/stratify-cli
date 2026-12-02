@@ -3,13 +3,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Standard clinical chemistry factor: 1 mg/dL bilirubin = 17.104 umol/L (MW 584.66 g/mol).
+/// Exact clinical chemistry stoichiometric factor: 1 mg/dL bilirubin IX-alpha = 17.104 umol/L
+/// (MW 584.66 g/mol: 10,000 ug/L / 584.66 ug/umol = 17.10396; AMA Manual of Style; rounded to 17.1 on bedside cards).
 pub const BILIRUBIN_UMOL_PER_MG_DL: f64 = 17.104;
 
-/// Standard clinical chemistry factor: 1 mg/dL creatinine = 88.4 umol/L (MW 113.12 g/mol).
+/// Standard clinical chemistry stoichiometric factor: 1 mg/dL creatinine = 88.4 umol/L
+/// (MW 113.12 g/mol: 10,000 ug/L / 113.12 ug/umol = 88.4017; AMA Manual of Style).
 pub const CREATININE_UMOL_PER_MG_DL: f64 = 88.4;
 
-/// Standard clinical chemistry factor: 1 g/dL albumin = 10.0 g/L.
+/// Exact metric factor: 1 g/dL albumin = 10.0 g/L.
 pub const ALBUMIN_GL_PER_G_DL: f64 = 10.0;
 
 /// Supported units for total serum bilirubin. Canonical internal unit: `mg/dL` (US).
@@ -36,7 +38,7 @@ impl fmt::Display for BilirubinUnit {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Bilirubin {
-    /// Numeric bilirubin value (must be finite; plausible canonical range: 0.1..=80.0 mg/dL).
+    /// Numeric bilirubin value (must be finite; plausible canonical range: 0.0..=60.0 mg/dL).
     pub value: f64,
     /// Explicit unit tag (`"mg/dL"` or `"umol/L"`). Never omitted or assumed.
     pub unit: BilirubinUnit,
@@ -120,7 +122,7 @@ impl fmt::Display for CreatinineUnit {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Creatinine {
-    /// Numeric creatinine value (must be finite; plausible canonical range: 0.1..=30.0 mg/dL).
+    /// Numeric creatinine value (must be finite; plausible canonical range: 0.01..=40.0 mg/dL per OPTN guide).
     pub value: f64,
     /// Explicit unit tag (`"mg/dL"` or `"umol/L"`). Never omitted or assumed.
     pub unit: CreatinineUnit,
@@ -204,7 +206,7 @@ impl fmt::Display for SodiumUnit {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Sodium {
-    /// Numeric sodium value (must be finite; plausible canonical range: 95.0..=195.0 mEq/L).
+    /// Numeric sodium value (must be finite; plausible canonical range: 100.0..=200.0 mEq/L).
     pub value: f64,
     /// Explicit unit tag (`"mEq/L"` or `"mmol/L"`). Never omitted or assumed.
     pub unit: SodiumUnit,
@@ -283,7 +285,7 @@ impl fmt::Display for AlbuminUnit {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Albumin {
-    /// Numeric albumin value (must be finite; plausible canonical range: 0.5..=7.0 g/dL).
+    /// Numeric albumin value (must be finite; plausible canonical range: 0.5..=9.9 g/dL per OPTN guide).
     pub value: f64,
     /// Explicit unit tag (`"g/dL"` or `"g/L"`). Never omitted or assumed.
     pub unit: AlbuminUnit,
