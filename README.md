@@ -6,21 +6,21 @@
 
 ## Architecture (Single-Source, Dual-Surface)
 
-- **`crates/stratify-core`** — Pure, zero-I/O, panic-free Rust library owning all validated formulas, physiologic bounds checks, clamping rules, JSON Schemas (`schemars`), and citations.
+- **`crates/stratify-core`** — Pure, zero-I/O, panic-free Rust library owning all validated formulas, pre-math physiologic plausibility bounds, unit conversions, clamping/override rules, clinical confounder `flags`, JSON Schemas (`schemars`), and PubMed-verified citations.
 - **`crates/stratify-cli`** — Compiles into one native binary (`stratify`) with two symmetric interfaces:
   1. **Agent-first CLI** (`list`, `schema`, score subcommands, `--json`, `--compact`, `--select`, stdin `--input -`, typed exit codes `0` / `2` / `1`) + `skill/SKILL.md`.
   2. **Symmetric read-only MCP server** (`stratify mcp`) over stdio JSON-RPC 2.0 with `readOnlyHint: true`.
 
 ## Supported Scores (V1)
 
-| ID | Score | Formula / Source | Range |
+| ID | Score | Primary Landmark Sources & Guidelines | Range |
 | :--- | :--- | :--- | :---: |
-| `chadsvasc` | **CHA₂DS₂-VASc** | Lip et al. (*Chest* 2010, PMID `19762550`) + ACC/AHA & ESC sex-specific thresholds | 0–9 |
-| `heart` | **HEART Score** | Six et al. (*Neth Heart J* 2008, PMID `18566672`); Backus et al. (*Int J Cardiol* 2013, PMID `23465250`) | 0–10 |
-| `meld-na` | **MELD-Na** | OPTN/UNOS 2016; Kim et al. (*NEJM* 2008, PMID `18768945`) | 6–40 |
-| `meld3` | **MELD 3.0** | OPTN 2023; Kim et al. (*Gastroenterology* 2021, PMID `34481845`) | 6–40 |
+| `chadsvasc` | **CHA₂DS₂-VASc / CHA₂DS₂-VA** | Lip et al. (*Chest* 2010, PMID `19762550`); Friberg et al. (*Eur Heart J* 2012, PMID `22246443`); 2023 ACC/AHA (`chadsvasc`, PMID `38033089`) & 2024 ESC (`chadsva`, PMID `39210723`) | 0–9 / 0–8 |
+| `heart` | **HEART Score** | Six et al. (*Neth Heart J* 2008, PMID `18665203`); Backus et al. (*Int J Cardiol* 2013, PMID `23465250`, `classic`); Mahler et al. (*HEART Pathway* 2015, PMID `25737484`, `heart_pathway`) | 0–10 |
+| `meld-na` | **MELD-Na / MELD** | OPTN Policy 9.1 (2016) & Kim et al. (*NEJM* 2008, PMID `18768945`, `meld_na`); Wiesner et al. (2003, PMID `12512033`) & Kamath et al. (2001, PMID `11172350`, `meld`) | 6–40 |
+| `meld3` | **MELD 3.0** | OPTN Policy 9.1.D (2023); Kim et al. (*Gastroenterology* 2021, PMID `34481845` — `with_albumin` & `without_albumin` models) | 6–40 |
 
-> **Unit-Tagged Labs & Hard-Stop Safety:** Every lab measurement MUST carry an explicit unit tag (`mg/dL` or `umol/L`/`µmol/L` for bilirubin & creatinine; `mEq/L` or `mmol/L` for sodium; `g/dL` or `g/L` for albumin) and is converted internally to canonical **US clinical units** (`mg/dL`, `mEq/L`, `g/dL`). Bare untagged numbers, missing fields (including booleans), and implausible physiologic values trigger an immediate hard stop (exit code `2` / MCP `isError: true`) before any math runs.
+> **Unit-Tagged Labs, Pre-Clamp Conversion & Hard-Stop Safety:** Every lab measurement MUST carry an explicit unit tag (`mg/dL` or `umol/L`/`µmol/L` for bilirubin & creatinine; `mEq/L` or `mmol/L` for sodium; `g/dL` or `g/L` for albumin) and is converted internally to canonical **US clinical units** (`mg/dL`, `mEq/L`, `g/dL`) **before** plausibility validation and **before** clamping. Bare untagged numbers, missing fields (including booleans), contraindicated populations (e.g., age `<12` on MELD -> PELD, valvular AF, acute STEMI), and implausible entry errors trigger an immediate hard stop (exit code `2` / MCP `isError: true`) before any math runs. Confounders (such as warfarin inflating INR, HCM/amyloidosis in AF, or positive troponin with a low numeric HEART score) are surfaced in structured output `flags`, never silent math changes.
 
 ---
 
@@ -38,29 +38,46 @@ stratify --version
 stratify list
 stratify schema meld3
 
-# Human-readable physician output (US units)
-stratify meld3 --sex female --bilirubin 2.4mg/dL --inr 1.6 --creatinine 1.8mg/dL --sodium 131mEq/L --albumin 2.8g/dL --dialysis false
+# Human-readable physician output (US units, standard with-albumin variant)
+stratify meld3 --variant with-albumin --age 54 --age-at-registration 54 --sex female \
+  --bilirubin 2.4mg/dL --inr 1.6 --creatinine 1.8mg/dL --sodium 131mEq/L --albumin 2.8g/dL \
+  --dialysis false --anticoagulated false
 
-# Equivalent SI units (converted internally to canonical US units, with audit note)
-stratify meld3 --sex female --bilirubin 41.05umol/L --inr 1.6 --creatinine 159.12umol/L --sodium 131mmol/L --albumin 28g/L --dialysis false
+# Equivalent SI units (converted internally to canonical US units before clamping)
+stratify meld3 --variant with-albumin --age 54 --age-at-registration 54 --sex female \
+  --bilirubin 41.05umol/L --inr 1.6 --creatinine 159.12umol/L --sodium 131mmol/L --albumin 28g/L \
+  --dialysis false --warfarin false
 
-# Token-efficient compact JSON for AI agents
-stratify heart --history moderate --ecg non-specific --age 58 --risk-factors 2 --atherosclerotic-disease false --troponin mild --compact
+# MELD 3.0 without-albumin sensitivity variant (e.g., after exogenous IV albumin)
+stratify meld3 --variant without-albumin --age 54 --age-at-registration 54 --sex female \
+  --bilirubin 2.4mg/dL --inr 1.6 --creatinine 1.8mg/dL --sodium 131mEq/L \
+  --dialysis false --anticoagulated false --compact
 
-# Full JSON audit trail (breakdown, clamping notes, citations, disclaimer)
-stratify chadsvasc --age 72 --sex female --chf false --hypertension true --diabetes true --stroke false --vascular false --json
+# Token-efficient compact JSON for AI agents (HEART Pathway variant)
+stratify heart --variant heart-pathway --history moderate --ecg non-specific --age 58 --risk-factors 2 \
+  --atherosclerotic-disease false --troponin mild --stemi false --compact
+
+# Full JSON audit trail (breakdown, flags, clamping notes, citations, disclaimer)
+stratify chadsvasc --variant chadsvasc --age 72 --sex female --chf false --hypertension true --diabetes true \
+  --stroke false --vascular false --valvular-af false --hcm-or-amyloidosis false --json
+
+# 2024 ESC sex-agnostic CHA2DS2-VA variant (0-8; --sex omitted)
+stratify chadsvasc --variant chadsva --age 72 --chf false --hypertension true --diabetes true \
+  --stroke false --vascular false --valvular-af false --hcm-or-amyloidosis false --compact
 
 # Project specific fields only
-stratify chadsvasc --age 72 --sex female --chf false --hypertension true --diabetes true --stroke false --vascular false --select score,risk_tier,risk_estimate
+stratify chadsvasc --variant chadsvasc --age 72 --sex female --chf false --hypertension true --diabetes true \
+  --stroke false --vascular false --valvular-af false --hcm-or-amyloidosis false \
+  --select score,risk_tier,risk_estimate,flags
 
 # Pipe unit-tagged JSON on stdin (same schema as MCP tools)
-echo '{"bilirubin":{"value":4.0,"unit":"mg/dL"},"inr":2.0,"creatinine":{"value":1.2,"unit":"mg/dL"},"sodium":{"value":128.0,"unit":"mEq/L"},"dialysis":true}' \
+echo '{"variant":"meld_na","age":58,"bilirubin":{"value":4.0,"unit":"mg/dL"},"inr":2.0,"creatinine":{"value":1.2,"unit":"mg/dL"},"sodium":{"value":128.0,"unit":"mEq/L"},"dialysis":true,"anticoagulated":false}' \
   | stratify meld-na --input - --compact
 ```
 
 **Typed Exit Codes:**
 - `0` — Success
-- `2` — Invalid/out-of-range clinical input, missing flag, unknown score, or malformed JSON (structured JSON error printed to `stderr` when `--json`, `--compact`, or `--select` is used)
+- `2` — Invalid/out-of-range/inapplicable clinical input, missing flag, unknown score, or malformed JSON (structured JSON error printed to `stderr` when `--json`, `--compact`, or `--select` is used)
 - `1` — Internal or I/O error
 
 ---
