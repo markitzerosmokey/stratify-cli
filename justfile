@@ -36,4 +36,8 @@ install:
 # Smoke-test the stdio MCP server end-to-end
 mcp-smoke:
     cargo build --bin stratify
-    printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke","version":"0.1.0"}}}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"calculate_meld3","arguments":{"sex":"female","bilirubin":{"value":41.05,"unit":"umol/L"},"inr":1.6,"creatinine":{"value":159.12,"unit":"umol/L"},"sodium":{"value":131.0,"unit":"mmol/L"},"albumin":{"value":28.0,"unit":"g/L"},"dialysis":false}}}\n' | ./target/debug/stratify mcp
+    printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke","version":"0.1.0"}}}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"calculate_meld3","arguments":{"variant":"with_albumin","age":54,"age_at_registration":54,"sex":"female","bilirubin":{"value":41.05,"unit":"umol/L"},"inr":1.6,"creatinine":{"value":159.12,"unit":"umol/L"},"sodium":{"value":131.0,"unit":"mmol/L"},"albumin":{"value":28.0,"unit":"g/L"},"dialysis":false,"anticoagulated":false}}}\n' | ./target/debug/stratify mcp
+
+# Run zero-dependency core performance benchmarks
+bench:
+    cargo bench -p stratify-core --bench perf

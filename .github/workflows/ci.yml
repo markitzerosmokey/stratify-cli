@@ -17,9 +17,40 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-machete,cargo-insta
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Run tests
+      - name: Run workspace tests
         run: cargo test --workspace
+      - name: Verify insta snapshots
+        run: cargo insta test --workspace --check
+      - name: Audit dependencies and licenses
+        run: |
+          cargo deny check
+          cargo machete
+      - name: Smoke-test MCP stdio server
+        run: |
+          cargo build --bin stratify
+          python3 - <<'PY'
+          import json
+          import subprocess
+
+          requests = "\n".join([
+              json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "ci-smoke", "version": "0.1.0"}}}),
+              json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+              json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
+              json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "calculate_meld3", "arguments": {"variant": "with_albumin", "age": 54, "age_at_registration": 54, "sex": "female", "bilirubin": {"value": 41.05, "unit": "umol/L"}, "inr": 1.6, "creatinine": {"value": 159.12, "unit": "umol/L"}, "sodium": {"value": 131.0, "unit": "mmol/L"}, "albumin": {"value": 28.0, "unit": "g/L"}, "dialysis": false, "anticoagulated": false}}}),
+          ]) + "\n"
+
+          proc = subprocess.run(["./target/debug/stratify", "mcp"], input=requests, text=True, capture_output=True, check=True)
+          lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+          assert len(lines) == 3, f"expected 3 responses, got {len(lines)}"
+          assert len(lines[1]["result"]["tools"]) == 5
+          assert lines[2]["result"]["isError"] is False
+          score = json.loads(lines[2]["result"]["content"][0]["text"])
+          assert score["score"] == 26.0 and score["variant"] == "with_albumin"
+          PY
