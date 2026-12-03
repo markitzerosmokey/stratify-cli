@@ -7,7 +7,7 @@ use stratify_core::registry;
 
 const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
-const SERVER_INSTRUCTIONS: &str = "Deterministic internal medicine risk stratification calculators (CHA2DS2-VASc, HEART, MELD-Na, MELD 3.0). Every lab input must be unit-tagged ({ value, unit }, e.g., mg/dL or umol/L, g/dL or g/L, mEq/L or mmol/L) and is converted internally to canonical US units. Clinical fields are NEVER defaulted: if any required field is missing from the patient record, ask the clinician rather than guessing false or zero. Always include the returned score, formula version, and clinical disclaimer when citing results.";
+const SERVER_INSTRUCTIONS: &str = "Deterministic internal medicine risk stratification calculators (CHA2DS2-VASc/CHA2DS2-VA, HEART, MELD-Na/MELD, MELD 3.0). Every call requires an explicit model variant and explicit unit-tagged lab inputs ({ value, unit }, e.g., mg/dL or umol/L, g/dL or g/L, mEq/L or mmol/L), converted internally to canonical US units before plausibility validation and clamping. Clinical fields are NEVER defaulted: if any required field is missing from the patient record, ask the clinician rather than guessing false or zero. Always surface returned clinical flags alongside the score, formula version, and clinical disclaimer.";
 
 #[derive(Deserialize)]
 struct RpcRequest<'a> {
@@ -158,7 +158,7 @@ fn cached_tools_list_result() -> &'static str {
         .get_or_init(|| {
             let mut tools = vec![json!({
                 "name": "list_scores",
-                "description": "List all available internal medicine risk stratification scores, their formula versions, and required US laboratory units.",
+                "description": "List all available internal medicine risk stratification scores, their variants, formula versions, and supported US/SI laboratory unit tags.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {},
@@ -243,14 +243,14 @@ fn write_tools_call(
         return;
     }
 
-    let args_raw = parsed.arguments.map_or("{}", RawValue::get);
-    let score_id = score_id_from_tool_static(name);
-    let owned_id;
-    let score_id_str = if let Some(static_id) = score_id {
-        static_id
-    } else {
-        owned_id = score_id_from_tool(name);
-        owned_id.as_str()
+    let Some(score_id_str) = score_id_from_tool_static(name) else {
+        write_rpc_error(out_buf, id_raw, -32602, &format!("Unknown tool: {name}"));
+        return;
+    };
+
+    let args_raw = match parsed.arguments.map(RawValue::get) {
+        None | Some("null") => "{}",
+        Some(raw) => raw,
     };
 
     match registry::calculate_from_json_str(score_id_str, args_raw) {
@@ -297,13 +297,6 @@ fn score_id_from_tool_static(tool_name: &str) -> Option<&'static str> {
 
 fn tool_name_for(score_id: &str) -> String {
     format!("calculate_{}", score_id.replace('-', "_"))
-}
-
-fn score_id_from_tool(tool_name: &str) -> String {
-    tool_name
-        .strip_prefix("calculate_")
-        .unwrap_or(tool_name)
-        .replace('_', "-")
 }
 
 fn read_only_annotations() -> Value {
@@ -435,5 +428,50 @@ mod tests {
         assert_eq!(ok2["variant"], "chadsva");
         assert_eq!(ok2["score"], 3.0);
         assert_eq!(ok2["score_range"]["max"], 8.0);
+    }
+
+    #[test]
+    fn mcp_rejects_unregistered_tool_names_and_handles_null_arguments() {
+        for info in registry::all_scores() {
+            assert_eq!(
+                score_id_from_tool_static(&tool_name_for(info.id)),
+                Some(info.id),
+                "MCP tool lookup out of sync for score '{}'",
+                info.id
+            );
+        }
+
+        let responses = run_session(&[
+            // Bare score ID without `calculate_` prefix must NOT be accepted as a tool name.
+            r#"{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"meld3","arguments":{}}}"#,
+            // Unknown tool returns JSON-RPC -32602 without mutating its name.
+            r#"{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"unknown_tool","arguments":{}}}"#,
+            // Explicit `"arguments": null` behaves identically to omitted arguments (`missing_fields`).
+            r#"{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"calculate_heart","arguments":null}}"#,
+        ]);
+
+        assert_eq!(responses.len(), 3);
+        assert_eq!(responses[0]["error"]["code"], -32602);
+        assert!(
+            responses[0]["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("meld3")
+        );
+        assert_eq!(responses[1]["error"]["code"], -32602);
+        assert!(
+            responses[1]["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("unknown_tool")
+        );
+        assert_eq!(responses[2]["result"]["isError"], true);
+        let err2: Value = serde_json::from_str(
+            responses[2]["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(err2["code"], "missing_fields");
     }
 }

@@ -98,6 +98,37 @@ fn schema_command_returns_valid_json_schema_and_rejects_unknown() {
         .assert()
         .code(2)
         .stderr(predicate::str::contains("\"code\": \"unknown_score\""));
+
+    // CLI subcommand aliases also resolve cleanly in `schema`.
+    for (alias, expected_title) in [
+        ("chadsva", "ChadsVascInput"),
+        ("meld", "MeldNaInput"),
+        ("meld-3", "Meld3Input"),
+    ] {
+        let alias_out = stratify()
+            .args(["schema", alias])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let alias_schema: Value = serde_json::from_slice(&alias_out).unwrap();
+        assert_eq!(alias_schema["title"], expected_title);
+    }
+}
+
+#[test]
+fn list_rejects_select_and_select_conflicts_with_compact() {
+    stratify()
+        .args(["list", "--select", "id"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("\"field\": \"select\""));
+
+    stratify()
+        .args(["chadsvasc", "--compact", "--select", "score"])
+        .assert()
+        .code(2);
 }
 
 #[test]
@@ -138,4 +169,13 @@ fn mcp_subprocess_handles_initialize_list_and_call() {
     assert_eq!(score["score_id"], "heart");
     assert_eq!(score["score"], 5.0);
     assert_eq!(score["risk_tier"], "moderate");
+}
+
+#[test]
+fn mcp_rejects_batch_flag_with_exit_code_two() {
+    stratify()
+        .args(["mcp", "--batch"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("\"field\": \"batch\""));
 }

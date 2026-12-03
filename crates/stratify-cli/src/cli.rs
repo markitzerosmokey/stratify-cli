@@ -30,7 +30,7 @@ pub struct Cli {
     pub compact: bool,
 
     /// Project only specific comma-separated top-level JSON fields (implies JSON output).
-    #[arg(long, global = true, value_delimiter = ',')]
+    #[arg(long, global = true, value_delimiter = ',', conflicts_with = "compact")]
     pub select: Vec<String>,
 
     /// Stream newline-delimited JSON (NDJSON) records from `--input` (`-` or file), emitting one JSON line per record.
@@ -566,7 +566,9 @@ impl MeldNaArgs {
             let parsed = Bilirubin::parse_tagged(raw)?;
             map.insert("bilirubin".to_string(), json!(parsed));
         }
-        insert_opt(&mut map, "inr", self.inr.map(|v| json!(v)));
+        if let Some(inr) = self.inr {
+            insert_finite_inr(&mut map, inr)?;
+        }
         if let Some(raw) = &self.creatinine {
             let parsed = Creatinine::parse_tagged(raw)?;
             map.insert("creatinine".to_string(), json!(parsed));
@@ -716,7 +718,9 @@ impl Meld3Args {
             let parsed = Bilirubin::parse_tagged(raw)?;
             map.insert("bilirubin".to_string(), json!(parsed));
         }
-        insert_opt(&mut map, "inr", self.inr.map(|v| json!(v)));
+        if let Some(inr) = self.inr {
+            insert_finite_inr(&mut map, inr)?;
+        }
         if let Some(raw) = &self.creatinine {
             let parsed = Creatinine::parse_tagged(raw)?;
             map.insert("creatinine".to_string(), json!(parsed));
@@ -743,4 +747,17 @@ fn insert_opt(map: &mut Map<String, Value>, key: &str, value: Option<Value>) {
     if let Some(v) = value {
         map.insert(key.to_string(), v);
     }
+}
+
+fn insert_finite_inr(map: &mut Map<String, Value>, inr: f64) -> Result<(), StratifyError> {
+    if !inr.is_finite() {
+        return Err(StratifyError::invalid_input(
+            "inr",
+            inr.to_string(),
+            "finite number between 0.5 and 20.0",
+            "INR must be a finite number (NaN/Infinity rejected)",
+        ));
+    }
+    map.insert("inr".to_string(), json!(inr));
+    Ok(())
 }

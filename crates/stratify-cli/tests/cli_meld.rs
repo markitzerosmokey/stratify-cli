@@ -436,4 +436,60 @@ fn meld3_batch_ndjson_streams_compact_select_and_reports_invalid_records_with_co
 
     // 4. --batch without --input exits with code 2.
     stratify().args(["meld3", "--batch"]).assert().code(2);
+
+    // 5. --batch --select with an unknown field fails fast once on stderr (no per-record stdout spam).
+    stratify()
+        .args([
+            "meld3",
+            "--input",
+            "-",
+            "--batch",
+            "--select",
+            "nonexistent_field",
+        ])
+        .write_stdin(format!("{valid_us}\n{valid_si}\n"))
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("\"field\": \"select\""))
+        .stderr(predicate::str::contains("raw_score"))
+        .stderr(predicate::str::contains("notes"));
+}
+
+#[test]
+fn meld3_non_finite_inr_with_missing_other_flag_reports_invalid_input_not_missing_inr() {
+    let stderr = stratify()
+        .args([
+            "meld3",
+            "--variant",
+            "with-albumin",
+            "--age",
+            "54",
+            "--age-at-registration",
+            "54",
+            "--sex",
+            "female",
+            "--bilirubin",
+            "2.4mg/dL",
+            "--inr",
+            "NaN",
+            "--creatinine",
+            "1.8mg/dL",
+            "--sodium",
+            "131mEq/L",
+            "--dialysis",
+            "false",
+            "--anticoagulated",
+            "false",
+            "--json",
+        ])
+        .assert()
+        .code(2)
+        .get_output()
+        .stderr
+        .clone();
+
+    let err: Value = serde_json::from_slice(&stderr).unwrap();
+    assert_eq!(err["code"], "invalid_input");
+    assert_eq!(err["field"], "inr");
 }

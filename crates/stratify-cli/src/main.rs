@@ -4,7 +4,10 @@ mod output;
 
 use clap::Parser;
 use cli::{Cli, Command};
-use output::{OutputMode, format_compact, format_score, format_score_list, format_select_compact};
+use output::{
+    OutputMode, format_compact, format_compact_select, format_score, format_score_list,
+    format_select_line, is_compact_select, validate_select_fields,
+};
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
@@ -18,6 +21,10 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let mode = OutputMode::from_flags(cli.json, cli.compact, cli.select);
 
+    if cli.batch {
+        return run_batch_command(cli.command, &mode);
+    }
+
     if matches!(cli.command, Command::Mcp) {
         return match mcp::run_stdio() {
             Ok(()) => ExitCode::SUCCESS,
@@ -26,10 +33,6 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
-    }
-
-    if cli.batch {
-        return run_batch_command(cli.command, &mode);
     }
 
     match run(cli.command, &mode) {
@@ -58,7 +61,7 @@ fn run(command: Command, mode: &OutputMode) -> Result<String, AppError> {
         Command::List => {
             format_score_list(registry::all_scores(), mode).map_err(AppError::Validation)
         }
-        Command::Schema { score } => registry::input_schema_pretty_json(&score)
+        Command::Schema { score } => registry::input_schema_pretty_json(canonical_score_id(&score))
             .map(ToOwned::to_owned)
             .map_err(AppError::Validation),
         Command::ChadsVasc(args) => {
@@ -121,17 +124,33 @@ fn run(command: Command, mode: &OutputMode) -> Result<String, AppError> {
     }
 }
 
+fn canonical_score_id(id: &str) -> &str {
+    match id {
+        "chadsva" => "chadsvasc",
+        "meld" => "meld-na",
+        "meld-3" => "meld3",
+        other => other,
+    }
+}
+
 fn run_typed_score(
     mode: &OutputMode,
     calc_compact: impl FnOnce() -> Result<CompactScoreResult, StratifyError>,
     calc_full: impl FnOnce() -> Result<ScoreResult, StratifyError>,
 ) -> Result<String, AppError> {
-    if matches!(mode, OutputMode::Compact) {
-        let compact = calc_compact().map_err(AppError::Validation)?;
-        format_compact(&compact).map_err(AppError::Validation)
-    } else {
-        let full = calc_full().map_err(AppError::Validation)?;
-        format_score(&full, mode).map_err(AppError::Validation)
+    match mode {
+        OutputMode::Compact => {
+            let compact = calc_compact().map_err(AppError::Validation)?;
+            format_compact(&compact).map_err(AppError::Validation)
+        }
+        OutputMode::Select(fields) if is_compact_select(fields) => {
+            let compact = calc_compact().map_err(AppError::Validation)?;
+            format_compact_select(&compact, fields).map_err(AppError::Validation)
+        }
+        _ => {
+            let full = calc_full().map_err(AppError::Validation)?;
+            format_score(&full, mode).map_err(AppError::Validation)
+        }
     }
 }
 
@@ -141,14 +160,22 @@ fn run_score_from_source(
     mode: &OutputMode,
 ) -> Result<String, AppError> {
     let raw = read_input_source(source)?;
-    if matches!(mode, OutputMode::Compact) {
-        let compact = registry::calculate_compact_from_json_str(score_id, &raw)
-            .map_err(AppError::Validation)?;
-        format_compact(&compact).map_err(AppError::Validation)
-    } else {
-        let result =
-            registry::calculate_from_json_str(score_id, &raw).map_err(AppError::Validation)?;
-        format_score(&result, mode).map_err(AppError::Validation)
+    match mode {
+        OutputMode::Compact => {
+            let compact = registry::calculate_compact_from_json_str(score_id, &raw)
+                .map_err(AppError::Validation)?;
+            format_compact(&compact).map_err(AppError::Validation)
+        }
+        OutputMode::Select(fields) if is_compact_select(fields) => {
+            let compact = registry::calculate_compact_from_json_str(score_id, &raw)
+                .map_err(AppError::Validation)?;
+            format_compact_select(&compact, fields).map_err(AppError::Validation)
+        }
+        _ => {
+            let result =
+                registry::calculate_from_json_str(score_id, &raw).map_err(AppError::Validation)?;
+            format_score(&result, mode).map_err(AppError::Validation)
+        }
     }
 }
 
@@ -185,6 +212,13 @@ fn run_batch_command(command: Command, mode: &OutputMode) -> ExitCode {
         emit_error(&err, true);
         return ExitCode::from(EXIT_INVALID_INPUT);
     };
+
+    if let OutputMode::Select(fields) = mode
+        && let Err(err) = validate_select_fields(fields)
+    {
+        emit_error(&err, true);
+        return ExitCode::from(EXIT_INVALID_INPUT);
+    }
 
     let stdout = io::stdout();
     let mut writer = BufWriter::with_capacity(64 * 1024, stdout.lock());
@@ -233,6 +267,7 @@ fn stream_ndjson<R: BufRead, W: Write>(
 ) -> io::Result<bool> {
     let mut line = String::with_capacity(512);
     let mut had_validation_error = false;
+    let compact_select = matches!(mode, OutputMode::Select(fields) if is_compact_select(fields));
 
     loop {
         line.clear();
@@ -254,9 +289,23 @@ fn stream_ndjson<R: BufRead, W: Write>(
                     }
                 }
             }
+            OutputMode::Select(fields) if compact_select => {
+                match registry::calculate_compact_from_json_str(score_id, trimmed)
+                    .and_then(|res| format_select_line(&res, fields))
+                {
+                    Ok(projected) => {
+                        writer.write_all(projected.as_bytes())?;
+                        writer.write_all(b"\n")?;
+                    }
+                    Err(err) => {
+                        had_validation_error = true;
+                        write_json_line(writer, &err)?;
+                    }
+                }
+            }
             OutputMode::Select(fields) => {
                 match registry::calculate_from_json_str(score_id, trimmed)
-                    .and_then(|res| format_select_compact(&res, fields))
+                    .and_then(|res| format_select_line(&res, fields))
                 {
                     Ok(projected) => {
                         writer.write_all(projected.as_bytes())?;

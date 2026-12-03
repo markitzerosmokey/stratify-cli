@@ -3,6 +3,64 @@ use serde_json::{Map, Value};
 use std::fmt::Write as _;
 use stratify_core::{CompactScoreResult, ScoreInfo, ScoreResult, StratifyError};
 
+/// Canonical top-level fields of `ScoreResult` accepted by `--select`, including
+/// optional/omitted-when-empty fields (`variant`, `raw_score`, `notes`).
+const SELECTABLE_SCORE_FIELDS: &[&str] = &[
+    "score_id",
+    "score_name",
+    "formula_version",
+    "variant",
+    "score",
+    "raw_score",
+    "score_range",
+    "risk_tier",
+    "risk_estimate",
+    "interpretation",
+    "breakdown",
+    "flags",
+    "notes",
+    "citations",
+    "disclaimer",
+];
+
+/// Fields available on `CompactScoreResult` (eligible for the zero-breakdown compact fast path).
+const COMPACT_SCORE_FIELDS: &[&str] = &[
+    "score_id",
+    "variant",
+    "score",
+    "score_range",
+    "risk_tier",
+    "risk_estimate",
+    "interpretation",
+    "flags",
+    "formula_version",
+    "disclaimer",
+];
+
+/// Returns true when every requested `--select` field is available on `CompactScoreResult`.
+pub fn is_compact_select(fields: &[String]) -> bool {
+    !fields.is_empty()
+        && fields
+            .iter()
+            .all(|f| COMPACT_SCORE_FIELDS.contains(&f.trim()))
+}
+
+/// Validates every requested `--select` field name against the canonical `ScoreResult` contract.
+pub fn validate_select_fields(fields: &[String]) -> Result<(), StratifyError> {
+    for field in fields {
+        let key = field.trim();
+        if !SELECTABLE_SCORE_FIELDS.contains(&key) {
+            return Err(StratifyError::invalid_input(
+                "select",
+                key,
+                format!("one of: {}", SELECTABLE_SCORE_FIELDS.join(", ")),
+                format!("unknown output field '{key}'"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Output mode resolved from global CLI flags.
 #[derive(Debug, Clone)]
 pub enum OutputMode {
@@ -35,9 +93,18 @@ pub fn format_compact(result: &CompactScoreResult) -> Result<String, StratifyErr
     serialize_pretty(result)
 }
 
-/// Formats a projected subset of top-level `ScoreResult` fields as compact single-line JSON (used in `--batch --select`).
-pub fn format_select_compact(
-    result: &ScoreResult,
+/// Formats a projected subset of top-level `CompactScoreResult` fields as pretty-printed JSON.
+pub fn format_compact_select(
+    result: &CompactScoreResult,
+    fields: &[String],
+) -> Result<String, StratifyError> {
+    let projected = project_fields(result, fields)?;
+    serialize_pretty(&Value::Object(projected))
+}
+
+/// Formats a projected subset of top-level fields as compact single-line JSON (used in `--batch --select`).
+pub fn format_select_line<T: Serialize>(
+    result: &T,
     fields: &[String],
 ) -> Result<String, StratifyError> {
     let projected = project_fields(result, fields)?;
@@ -58,6 +125,14 @@ pub fn format_score(result: &ScoreResult, mode: &OutputMode) -> Result<String, S
 
 /// Formats the catalog of available scores for `stratify list`.
 pub fn format_score_list(scores: &[ScoreInfo], mode: &OutputMode) -> Result<String, StratifyError> {
+    if matches!(mode, OutputMode::Select(_)) {
+        return Err(StratifyError::invalid_input(
+            "select",
+            "<fields>",
+            "--json or --compact (or no output flags)",
+            "--select is only supported on score calculation subcommands, not 'list'",
+        ));
+    }
     if mode.is_machine_readable() {
         return serialize_pretty(&scores);
     }
@@ -90,10 +165,12 @@ fn format_select(result: &ScoreResult, fields: &[String]) -> Result<String, Stra
     serialize_pretty(&Value::Object(projected))
 }
 
-fn project_fields(
-    result: &ScoreResult,
+fn project_fields<T: Serialize>(
+    result: &T,
     fields: &[String],
 ) -> Result<Map<String, Value>, StratifyError> {
+    validate_select_fields(fields)?;
+
     let full = serde_json::to_value(result).map_err(|e| {
         StratifyError::invalid_input("output", "<result>", "valid JSON", e.to_string())
     })?;
@@ -115,14 +192,6 @@ fn project_fields(
             projected.insert(key.to_string(), Value::Null);
         } else if key == "notes" {
             projected.insert(key.to_string(), Value::Array(Vec::new()));
-        } else {
-            let valid_keys = obj.keys().cloned().collect::<Vec<_>>().join(", ");
-            return Err(StratifyError::invalid_input(
-                "select",
-                key,
-                format!("one of: {valid_keys}"),
-                format!("unknown output field '{key}'"),
-            ));
         }
     }
 
@@ -202,7 +271,7 @@ fn format_human(result: &ScoreResult) -> String {
 }
 
 fn format_number(n: f64) -> String {
-    if (n.fract()).abs() < f64::EPSILON {
+    if (n - n.round()).abs() < 1e-9 {
         format!("{n:.0}")
     } else {
         format!("{n:.2}")
