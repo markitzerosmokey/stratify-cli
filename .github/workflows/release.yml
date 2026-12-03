@@ -1,0 +1,123 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  verify-tag:
+    name: Verify tag matches workspace version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Cargo.toml version against git tag
+        run: |
+          python3 - <<'PY'
+          import os, tomllib
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          expected = tag.removeprefix("v")
+          with open("Cargo.toml", "rb") as f:
+              workspace_version = tomllib.load(f)["workspace"]["package"]["version"]
+          assert workspace_version == expected, (
+              f"Tag {tag} does not match Cargo.toml workspace.package.version ({workspace_version})"
+          )
+          print(f"Verified tag {tag} == Cargo.toml {workspace_version}")
+          PY
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: verify-tag
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14
+          - target: x86_64-apple-darwin
+            os: macos-14
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release --locked --bin stratify --target ${{ matrix.target }}
+
+      - name: Package release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          PKG="stratify-${TAG}-${{ matrix.target }}"
+          mkdir -p "dist/${PKG}/skill"
+          cp "target/${{ matrix.target }}/release/stratify" "dist/${PKG}/stratify"
+          cp README.md CHANGELOG.md LICENSE "dist/${PKG}/"
+          cp skill/SKILL.md "dist/${PKG}/skill/SKILL.md"
+          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stratify-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: artifacts
+        run: sha256sum *.tar.gz > SHA256SUMS.txt
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          python3 - <<'PY'
+          import os, re
+
+          version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          notes = ""
+          if os.path.exists("CHANGELOG.md"):
+              text = open("CHANGELOG.md", encoding="utf-8").read()
+              pattern = rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)"
+              match = re.search(pattern, text, flags=re.MULTILINE | re.DOTALL)
+              if match:
+                  notes = match.group(1).strip()
+
+          with open("release_notes.md", "w", encoding="utf-8") as out:
+              out.write(notes + "\n" if notes else "")
+          PY
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ -s release_notes.md ]; then
+            gh release create "${TAG}" artifacts/*.tar.gz artifacts/SHA256SUMS.txt \
+              --title "stratify ${TAG}" \
+              --notes-file release_notes.md
+          else
+            gh release create "${TAG}" artifacts/*.tar.gz artifacts/SHA256SUMS.txt \
+              --title "stratify ${TAG}" \
+              --generate-notes
+          fi
