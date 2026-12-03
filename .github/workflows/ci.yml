@@ -25,7 +25,7 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run workspace tests
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
       - name: Verify insta snapshots
         run: cargo insta test --workspace --check
       - name: Audit dependencies and licenses
@@ -34,7 +34,7 @@ jobs:
           cargo machete
       - name: Smoke-test MCP stdio server
         run: |
-          cargo build --bin stratify
+          cargo build --bin stratify --locked
           python3 - <<'PY'
           import json
           import subprocess

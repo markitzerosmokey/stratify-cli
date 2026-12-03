@@ -15,7 +15,7 @@ lint:
 
 # Run tests with cargo-nextest (falls back to cargo test if nextest unavailable)
 test:
-    cargo nextest run --workspace
+    if command -v cargo-nextest >/dev/null 2>&1; then cargo nextest run --workspace; else cargo test --workspace; fi
 
 # Check insta snapshots without modifying them
 snapshots:

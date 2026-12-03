@@ -24,7 +24,17 @@
 
 ---
 
-## Install Locally
+## Install
+
+### Prebuilt Binaries (GitHub Releases)
+
+Download the archive for your platform (`aarch64-apple-darwin`, `x86_64-apple-darwin`, or `x86_64-unknown-linux-gnu`) plus `SHA256SUMS.txt` from [GitHub Releases](https://github.com/markitzerosmokey/stratify-cli/releases), extract `stratify` onto your `PATH`, and verify:
+
+```bash
+stratify --version
+```
+
+### Build from Source
 
 ```bash
 cargo install --path crates/stratify-cli --locked
@@ -120,8 +130,9 @@ Copy or symlink `skill/SKILL.md` into your harness's skills directory (for examp
 Run the entire local quality bar with one command:
 
 ```bash
-just check       # fmt-check, clippy (-D warnings), nextest, cargo-deny, cargo-machete
+just check       # fmt-check, clippy (-D warnings), nextest/test, cargo-deny, cargo-machete
 just snapshots   # verify insta JSON snapshots
 just mcp-smoke   # end-to-end stdio JSON-RPC round-trip against `stratify mcp`
+just bench       # run zero-dependency core performance benchmarks
 just install     # build release binary and install to ~/.cargo/bin/stratify
 ```
