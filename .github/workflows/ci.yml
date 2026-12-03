@@ -43,7 +43,7 @@ jobs:
               json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "ci-smoke", "version": "0.1.0"}}}),
               json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
               json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
-              json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "calculate_meld3", "arguments": {"variant": "with_albumin", "age": 54, "age_at_registration": 54, "sex": "female", "bilirubin": {"value": 41.05, "unit": "umol/L"}, "inr": 1.6, "creatinine": {"value": 159.12, "unit": "umol/L"}, "sodium": {"value": 131.0, "unit": "mmol/L"}, "albumin": {"value": 28.0, "unit": "g/L"}, "dialysis": false, "anticoagulated": false}}}),
+              json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "calculate_meld3", "arguments": {"variant": "with_albumin", "age": 54, "age_at_registration": 54, "sex": "female", "bilirubin": {"value": 41.05, "unit": "umol/L"}, "inr": 1.6, "creatinine": {"value": 159.12, "unit": "umol/L"}, "sodium": {"value": 131.0, "unit": "mmol/L"}, "albumin": {"value": 28.0, "unit": "g/L"}, "dialysis": False, "anticoagulated": False}}}),
           ]) + "\n"
 
           proc = subprocess.run(["./target/debug/stratify", "mcp"], input=requests, text=True, capture_output=True, check=True)
