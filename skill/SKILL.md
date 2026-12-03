@@ -24,7 +24,8 @@ stratify <score> --help       # Inspect CLI flags and enum values
 - `--compact` — **Preferred default for agents**: returns high-gravity fields (`score_id`, `variant`, `score`, `score_range`, `risk_tier`, `risk_estimate`, `interpretation`, `flags`, `formula_version`, `disclaimer`).
 - `--json` — Full payload including itemized `breakdown`, `flags`, `notes` (unit conversions, clamping/dialysis overrides, interaction notes), and primary `citations` (with verified PMIDs).
 - `--select score,risk_tier,flags` — Project specific top-level JSON fields only.
-- `--input -` — Pipe a JSON object matching `stratify schema <score>` on stdin instead of passing individual flags.
+- `--input -` — Pipe a JSON object matching `stratify schema <score>` on stdin instead of passing individual flags (or pass `--input <PATH>`).
+- `--batch` — Stream newline-delimited JSON (NDJSON) records from `--input -` or `--input <PATH>`, emitting one JSON result (or structured inline error) per record while exiting `2` if any record fails validation. Combines cleanly with `--compact` or `--select`.
 
 ## Supported Scores & Examples (Explicit Booleans, Variants & Unit-Tagged Labs)
 

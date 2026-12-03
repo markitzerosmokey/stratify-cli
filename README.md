@@ -8,7 +8,7 @@
 
 - **`crates/stratify-core`** — Pure, zero-I/O, panic-free Rust library owning all validated formulas, pre-math physiologic plausibility bounds, unit conversions, clamping/override rules, clinical confounder `flags`, JSON Schemas (`schemars`), and PubMed-verified citations.
 - **`crates/stratify-cli`** — Compiles into one native binary (`stratify`) with two symmetric interfaces:
-  1. **Agent-first CLI** (`list`, `schema`, score subcommands, `--json`, `--compact`, `--select`, stdin `--input -`, typed exit codes `0` / `2` / `1`) + `skill/SKILL.md`.
+  1. **Agent-first CLI** (`list`, `schema`, score subcommands, `--json`, `--compact`, `--select`, `--batch` NDJSON streaming, stdin `--input -`, typed exit codes `0` / `2` / `1`) + `skill/SKILL.md`.
   2. **Symmetric read-only MCP server** (`stratify mcp`) over stdio JSON-RPC 2.0 with `readOnlyHint: true`.
 
 ## Supported Scores (V1)
@@ -73,11 +73,15 @@ stratify chadsvasc --variant chadsvasc --age 72 --sex female --chf false --hyper
 # Pipe unit-tagged JSON on stdin (same schema as MCP tools)
 echo '{"variant":"meld_na","age":58,"bilirubin":{"value":4.0,"unit":"mg/dL"},"inr":2.0,"creatinine":{"value":1.2,"unit":"mg/dL"},"sodium":{"value":128.0,"unit":"mEq/L"},"dialysis":true,"anticoagulated":false}' \
   | stratify meld-na --input - --compact
+
+# Stream newline-delimited JSON (NDJSON) records in batch mode (1 JSON line per record)
+stratify meld3 --input patients.ndjson --batch --compact
+cat patients.ndjson | stratify meld3 --input - --batch --select score,risk_tier,flags
 ```
 
 **Typed Exit Codes:**
-- `0` — Success
-- `2` — Invalid/out-of-range/inapplicable clinical input, missing flag, unknown score, or malformed JSON (structured JSON error printed to `stderr` when `--json`, `--compact`, or `--select` is used)
+- `0` — Success (in `--batch` mode, every record succeeded)
+- `2` — Invalid/out-of-range/inapplicable clinical input, missing flag, unknown score, or malformed JSON (structured JSON error printed to `stderr` when `--json`, `--compact`, or `--select` is used; in `--batch` mode, invalid records emit their structured error inline as JSON to keep 1:1 line alignment and the process exits `2`)
 - `1` — Internal or I/O error
 
 ---
