@@ -3,10 +3,11 @@ resolver = "3"
 members = ["crates/stratify-core", "crates/stratify-cli"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
+repository = "https://github.com/markitzerosmokey/stratify-cli"
 description = "Fast, deterministic internal medicine risk stratification CLI and MCP server for clinicians and AI agents"
 keywords = ["cli", "medicine", "clinical", "mcp", "risk-score"]
 categories = ["command-line-utilities", "science"]
