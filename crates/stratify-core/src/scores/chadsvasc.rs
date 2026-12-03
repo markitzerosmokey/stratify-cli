@@ -524,7 +524,7 @@ mod tests {
         assert_eq!(m.score, 0.0);
         assert_eq!(m.risk_tier, RiskTier::Low);
         assert!(m.risk_estimate.starts_with("0.2%"));
-        assert!(m.flags.is_empty());
+        assert_eq!(m.flags, [] as [&str; 0]);
 
         let mut f = base_male(50);
         f.sex = Some(Sex::Female);

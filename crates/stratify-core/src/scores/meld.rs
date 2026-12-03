@@ -1793,7 +1793,7 @@ mod tests {
         let r_on = calculate_meld3(&on_warfarin).unwrap();
         assert_eq!(r_off.score, r_on.score);
         assert_eq!(r_off.raw_score, r_on.raw_score);
-        assert!(r_off.flags.is_empty());
+        assert_eq!(r_off.flags, [] as [&str; 0]);
         assert!(
             r_on.flags
                 .iter()

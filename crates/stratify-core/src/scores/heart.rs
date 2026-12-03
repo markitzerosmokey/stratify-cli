@@ -588,7 +588,7 @@ mod tests {
         assert_eq!(res.variant.as_deref(), Some("heart_pathway"));
         assert_eq!(res.score, 0.0);
         assert_eq!(res.risk_tier, RiskTier::Low);
-        assert!(res.flags.is_empty());
+        assert_eq!(res.flags, [] as [&str; 0]);
         assert!(res.notes.iter().any(|n| n.contains("serial troponin")));
         assert!(
             res.citations
