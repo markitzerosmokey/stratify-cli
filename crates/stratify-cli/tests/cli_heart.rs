@@ -106,7 +106,10 @@ fn heart_stemi_refuses_and_positive_troponin_overrides_low_score_in_compact_mode
     assert_eq!(parsed["risk_tier"], "high");
     assert_eq!(
         parsed["flags"],
-        serde_json::json!(["elevated_troponin_overrides_low_heart_score"])
+        serde_json::json!([
+            "elevated_troponin_overrides_low_heart_score",
+            "markedly_elevated_troponin"
+        ])
     );
 
     let classic_low = stratify()
@@ -141,7 +144,10 @@ fn heart_stemi_refuses_and_positive_troponin_overrides_low_score_in_compact_mode
     assert_eq!(parsed_classic["risk_tier"], "low");
     assert_eq!(
         parsed_classic["flags"],
-        serde_json::json!(["elevated_troponin_with_low_classic_heart_score"])
+        serde_json::json!([
+            "elevated_troponin_with_low_classic_heart_score",
+            "markedly_elevated_troponin"
+        ])
     );
 }
 

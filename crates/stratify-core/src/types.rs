@@ -122,7 +122,7 @@ pub struct CompactScoreResult {
     pub risk_tier: RiskTier,
     pub risk_estimate: Cow<'static, str>,
     pub interpretation: Cow<'static, str>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub flags: Vec<Cow<'static, str>>,
     pub formula_version: Cow<'static, str>,
     pub disclaimer: Cow<'static, str>,

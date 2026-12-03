@@ -3,6 +3,7 @@ use crate::scores::{chadsvasc, heart, meld};
 use crate::types::{CompactScoreResult, ScoreResult};
 use schemars::schema_for;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -365,7 +366,15 @@ fn build_schema_value(score_id: &str, schema: schemars::Schema) -> Value {
                     "required": ["variant"]
                 }),
             );
-            obj.insert("then".to_string(), json!({ "required": [req_field] }));
+            obj.insert(
+                "then".to_string(),
+                json!({
+                    "required": [req_field],
+                    "properties": {
+                        req_field: { "not": { "type": "null" } }
+                    }
+                }),
+            );
         }
     }
     value
@@ -485,6 +494,15 @@ fn validate_unit_tagged_subfield(
     Ok(())
 }
 
+fn deserialize_for_score<T: DeserializeOwned>(
+    score_id: &str,
+    raw_json: &str,
+    expected_type: &str,
+) -> Result<T, StratifyError> {
+    serde_json::from_str::<T>(raw_json)
+        .map_err(|err| classify_raw_json_error(score_id, raw_json, expected_type, &err))
+}
+
 /// Dispatches a fast compact score calculation directly from a raw JSON string payload without
 /// building breakdown rows, notes, citations, or an intermediate `serde_json::Value` DOM on the happy path.
 pub fn calculate_compact_from_json_str(
@@ -492,42 +510,26 @@ pub fn calculate_compact_from_json_str(
     raw_json: &str,
 ) -> Result<CompactScoreResult, StratifyError> {
     match score_id {
-        "chadsvasc" => match serde_json::from_str::<chadsvasc::ChadsVascInput>(raw_json) {
-            Ok(input) => chadsvasc::calculate_compact(&input),
-            Err(err) => Err(classify_raw_json_error(
-                score_id,
-                raw_json,
-                "valid ChadsVascInput JSON",
-                &err,
-            )),
-        },
-        "heart" => match serde_json::from_str::<heart::HeartInput>(raw_json) {
-            Ok(input) => heart::calculate_compact(&input),
-            Err(err) => Err(classify_raw_json_error(
-                score_id,
-                raw_json,
-                "valid HeartInput JSON",
-                &err,
-            )),
-        },
-        "meld-na" => match serde_json::from_str::<meld::MeldNaInput>(raw_json) {
-            Ok(input) => meld::calculate_meld_na_compact(&input),
-            Err(err) => Err(classify_raw_json_error(
-                score_id,
-                raw_json,
-                "valid MeldNaInput JSON",
-                &err,
-            )),
-        },
-        "meld3" => match serde_json::from_str::<meld::Meld3Input>(raw_json) {
-            Ok(input) => meld::calculate_meld3_compact(&input),
-            Err(err) => Err(classify_raw_json_error(
-                score_id,
-                raw_json,
-                "valid Meld3Input JSON",
-                &err,
-            )),
-        },
+        "chadsvasc" => {
+            let input: chadsvasc::ChadsVascInput =
+                deserialize_for_score(score_id, raw_json, "valid ChadsVascInput JSON")?;
+            chadsvasc::calculate_compact(&input)
+        }
+        "heart" => {
+            let input: heart::HeartInput =
+                deserialize_for_score(score_id, raw_json, "valid HeartInput JSON")?;
+            heart::calculate_compact(&input)
+        }
+        "meld-na" => {
+            let input: meld::MeldNaInput =
+                deserialize_for_score(score_id, raw_json, "valid MeldNaInput JSON")?;
+            meld::calculate_meld_na_compact(&input)
+        }
+        "meld3" => {
+            let input: meld::Meld3Input =
+                deserialize_for_score(score_id, raw_json, "valid Meld3Input JSON")?;
+            meld::calculate_meld3_compact(&input)
+        }
         _ => Err(StratifyError::UnknownScore {
             id: score_id.to_string(),
         }),
@@ -544,42 +546,26 @@ pub fn calculate_from_json_str(
     raw_json: &str,
 ) -> Result<ScoreResult, StratifyError> {
     match score_id {
-        "chadsvasc" => match serde_json::from_str::<chadsvasc::ChadsVascInput>(raw_json) {
-            Ok(input) => chadsvasc::calculate(&input),
-            Err(err) => Err(classify_raw_json_error(
-                score_id,
-                raw_json,
-                "valid ChadsVascInput JSON",
-                &err,
-            )),
-        },
-        "heart" => match serde_json::from_str::<heart::HeartInput>(raw_json) {
-            Ok(input) => heart::calculate(&input),
-            Err(err) => Err(classify_raw_json_error(
-                score_id,
-                raw_json,
-                "valid HeartInput JSON",
-                &err,
-            )),
-        },
-        "meld-na" => match serde_json::from_str::<meld::MeldNaInput>(raw_json) {
-            Ok(input) => meld::calculate_meld_na(&input),
-            Err(err) => Err(classify_raw_json_error(
-                score_id,
-                raw_json,
-                "valid MeldNaInput JSON",
-                &err,
-            )),
-        },
-        "meld3" => match serde_json::from_str::<meld::Meld3Input>(raw_json) {
-            Ok(input) => meld::calculate_meld3(&input),
-            Err(err) => Err(classify_raw_json_error(
-                score_id,
-                raw_json,
-                "valid Meld3Input JSON",
-                &err,
-            )),
-        },
+        "chadsvasc" => {
+            let input: chadsvasc::ChadsVascInput =
+                deserialize_for_score(score_id, raw_json, "valid ChadsVascInput JSON")?;
+            chadsvasc::calculate(&input)
+        }
+        "heart" => {
+            let input: heart::HeartInput =
+                deserialize_for_score(score_id, raw_json, "valid HeartInput JSON")?;
+            heart::calculate(&input)
+        }
+        "meld-na" => {
+            let input: meld::MeldNaInput =
+                deserialize_for_score(score_id, raw_json, "valid MeldNaInput JSON")?;
+            meld::calculate_meld_na(&input)
+        }
+        "meld3" => {
+            let input: meld::Meld3Input =
+                deserialize_for_score(score_id, raw_json, "valid Meld3Input JSON")?;
+            meld::calculate_meld3(&input)
+        }
         _ => Err(StratifyError::UnknownScore {
             id: score_id.to_string(),
         }),
@@ -687,22 +673,34 @@ mod tests {
 
             match info.id {
                 "chadsvasc" => {
-                    // In CHA2DS2-VASc / CHA2DS2-VA, `sex` is conditionally required via `if/then` when variant == `chadsvasc`.
+                    // In CHA2DS2-VASc / CHA2DS2-VA, `sex` is conditionally required (and non-null) via `if/then` when variant == `chadsvasc`.
                     assert_eq!(req.len() + 1, props.len());
                     assert_eq!(table.len() + 1, props.len());
                     assert_eq!(schema["then"]["required"], json!(["sex"]));
+                    assert_eq!(
+                        schema["then"]["properties"]["sex"],
+                        json!({ "not": { "type": "null" } })
+                    );
                 }
                 "meld-na" => {
-                    // In MELD-Na / MELD, `sodium` is conditionally required via `if/then` when variant == `meld_na`.
+                    // In MELD-Na / MELD, `sodium` is conditionally required (and non-null) via `if/then` when variant == `meld_na`.
                     assert_eq!(req.len() + 1, props.len());
                     assert_eq!(table.len() + 1, props.len());
                     assert_eq!(schema["then"]["required"], json!(["sodium"]));
+                    assert_eq!(
+                        schema["then"]["properties"]["sodium"],
+                        json!({ "not": { "type": "null" } })
+                    );
                 }
                 "meld3" => {
-                    // In MELD 3.0, `albumin` is conditionally required via `if/then` when variant == `with_albumin`.
+                    // In MELD 3.0, `albumin` is conditionally required (and non-null) via `if/then` when variant == `with_albumin`.
                     assert_eq!(req.len() + 1, props.len());
                     assert_eq!(table.len() + 1, props.len());
                     assert_eq!(schema["then"]["required"], json!(["albumin"]));
+                    assert_eq!(
+                        schema["then"]["properties"]["albumin"],
+                        json!({ "not": { "type": "null" } })
+                    );
                 }
                 _ => {
                     assert_eq!(

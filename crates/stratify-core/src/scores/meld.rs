@@ -191,16 +191,30 @@ pub struct Meld3Input {
     pub anticoagulated: bool,
 }
 
+fn missing_sodium_error() -> StratifyError {
+    StratifyError::missing_fields(
+        "meld-na",
+        vec![MissingFieldSpec {
+            field: "sodium".to_string(),
+            expected: "{ value: number, unit: 'mEq/L' | 'mmol/L' } (canonical US: 100.0..=200.0 mEq/L; required for meld_na variant)".to_string(),
+        }],
+    )
+}
+
+fn missing_albumin_error() -> StratifyError {
+    StratifyError::missing_fields(
+        "meld3",
+        vec![MissingFieldSpec {
+            field: "albumin".to_string(),
+            expected: "{ value: number, unit: 'g/dL' | 'g/L' } (canonical US: 0.5..=9.9 g/dL; required for with_albumin variant)".to_string(),
+        }],
+    )
+}
+
 /// Validates all MELD / MELD-Na required fields, applicability, and physiologic bounds (after canonical US unit conversion) before any math runs.
 pub fn validate_meld_na(input: &MeldNaInput) -> Result<(), StratifyError> {
     if input.variant == MeldNaVariant::MeldNa && input.sodium.is_none() {
-        return Err(StratifyError::missing_fields(
-            "meld-na",
-            vec![MissingFieldSpec {
-                field: "sodium".to_string(),
-                expected: "{ value: number, unit: 'mEq/L' | 'mmol/L' } (canonical US: 100.0..=200.0 mEq/L; required for meld_na variant)".to_string(),
-            }],
-        ));
+        return Err(missing_sodium_error());
     }
 
     let mut violations = Vec::new();
@@ -235,13 +249,7 @@ pub fn validate_meld_na(input: &MeldNaInput) -> Result<(), StratifyError> {
 /// Validates all MELD 3.0 required fields, applicability, registration age, and physiologic bounds (after canonical US unit conversion) before any math runs.
 pub fn validate_meld3(input: &Meld3Input) -> Result<(), StratifyError> {
     if input.variant == Meld3Variant::WithAlbumin && input.albumin.is_none() {
-        return Err(StratifyError::missing_fields(
-            "meld3",
-            vec![MissingFieldSpec {
-                field: "albumin".to_string(),
-                expected: "{ value: number, unit: 'g/dL' | 'g/L' } (canonical US: 0.5..=9.9 g/dL; required for with_albumin variant)".to_string(),
-            }],
-        ));
+        return Err(missing_albumin_error());
     }
 
     let mut violations = Vec::new();
@@ -492,15 +500,7 @@ fn apply_meld_na_variant(
             Ok((None, base_raw, 0.0, false))
         }
         MeldNaVariant::MeldNa => {
-            let sodium = input.sodium.ok_or_else(|| {
-                StratifyError::missing_fields(
-                    "meld-na",
-                    vec![MissingFieldSpec {
-                        field: "sodium".to_string(),
-                        expected: "{ value: number, unit: 'mEq/L' | 'mmol/L' } (canonical US: 100.0..=200.0 mEq/L; required for meld_na variant)".to_string(),
-                    }],
-                )
-            })?;
+            let sodium = input.sodium.ok_or_else(missing_sodium_error)?;
             let na_us = convert_with_note(
                 "sodium",
                 sodium,
@@ -683,15 +683,7 @@ fn compute_meld3_with_albumin(
     s: Meld3Shared,
     mut notes: Option<&mut Vec<Cow<'static, str>>>,
 ) -> Result<Meld3Terms, StratifyError> {
-    let alb = input.albumin.ok_or_else(|| {
-        StratifyError::missing_fields(
-            "meld3",
-            vec![MissingFieldSpec {
-                field: "albumin".to_string(),
-                expected: "{ value: number, unit: 'g/dL' | 'g/L' } (canonical US: 0.5..=9.9 g/dL; required for with_albumin variant)".to_string(),
-            }],
-        )
-    })?;
+    let alb = input.albumin.ok_or_else(missing_albumin_error)?;
     let alb_us = convert_with_note(
         "albumin",
         alb,
@@ -956,7 +948,7 @@ fn build_meld3_breakdown(input: &Meld3Input, t: &Meld3Terms) -> Vec<ComponentBre
     rows.push(ComponentBreakdown {
         name: Cow::Borrowed("INR"),
         input: Cow::Owned(format!("{:.2}", input.inr)),
-        effective_value: format_if_changed(input.inr, s.inr_eff, ""),
+        effective_value: format_if_changed(input.inr, s.inr_eff),
         contribution: round2(t.inr_term),
         note: input
             .anticoagulated
@@ -1030,7 +1022,7 @@ fn build_meld_na_breakdown(input: &MeldNaInput, t: &MeldNaTerms) -> Vec<Componen
     rows.push(ComponentBreakdown {
         name: Cow::Borrowed("INR"),
         input: Cow::Owned(format!("{:.2}", input.inr)),
-        effective_value: format_if_changed(input.inr, t.inr_eff, ""),
+        effective_value: format_if_changed(input.inr, t.inr_eff),
         contribution: round2(t.inr_term),
         note: input
             .anticoagulated
@@ -1269,13 +1261,9 @@ fn clamp_creatinine(
     }
 }
 
-fn format_if_changed(raw: f64, effective: f64, unit: &str) -> Option<Cow<'static, str>> {
+fn format_if_changed(raw: f64, effective: f64) -> Option<Cow<'static, str>> {
     if (raw - effective).abs() > 1e-9 {
-        if unit.is_empty() {
-            Some(Cow::Owned(format!("{effective:.2}")))
-        } else {
-            Some(Cow::Owned(format!("{effective:.2} {unit}")))
-        }
+        Some(Cow::Owned(format!("{effective:.2}")))
     } else {
         None
     }

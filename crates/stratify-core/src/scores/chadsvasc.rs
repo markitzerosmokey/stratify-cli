@@ -128,16 +128,31 @@ pub struct ChadsVascInput {
     pub hcm_or_amyloidosis: bool,
 }
 
+fn missing_sex_error() -> StratifyError {
+    StratifyError::missing_fields(
+        "chadsvasc",
+        vec![MissingFieldSpec {
+            field: "sex".to_string(),
+            expected: "string ('male' | 'female'; required for chadsvasc variant)".to_string(),
+        }],
+    )
+}
+
+fn collect_flags(lone_female: bool, hcm_or_amyloidosis: bool) -> Vec<Cow<'static, str>> {
+    let mut flags = Vec::new();
+    if lone_female {
+        flags.push(Cow::Borrowed("female_sex_modifier_alone_low_risk"));
+    }
+    if hcm_or_amyloidosis {
+        flags.push(Cow::Borrowed("hcm_or_amyloidosis_anticoagulation_override"));
+    }
+    flags
+}
+
 /// Validates required variant fields, applicability, and contraindicated valve populations before any calculation runs.
 pub fn validate(input: &ChadsVascInput) -> Result<(), StratifyError> {
     if input.variant == ChadsVascVariant::ChadsVasc && input.sex.is_none() {
-        return Err(StratifyError::missing_fields(
-            "chadsvasc",
-            vec![MissingFieldSpec {
-                field: "sex".to_string(),
-                expected: "string ('male' | 'female'; required for chadsvasc variant)".to_string(),
-            }],
-        ));
+        return Err(missing_sex_error());
     }
 
     let mut violations = Vec::new();
@@ -171,7 +186,6 @@ struct ChadsVascCore {
     total: u8,
     non_sex_score: u8,
     sex_for_breakdown: Option<Sex>,
-    cohort_idx: usize,
     lone_female: bool,
     risk_tier: RiskTier,
     risk_estimate: &'static str,
@@ -194,16 +208,7 @@ fn evaluate_core(input: &ChadsVascInput) -> Result<ChadsVascCore, StratifyError>
 
     let (score_name, formula_version, max_score, total, sex_for_breakdown) = match input.variant {
         ChadsVascVariant::ChadsVasc => {
-            let sex = input.sex.ok_or_else(|| {
-                StratifyError::missing_fields(
-                    "chadsvasc",
-                    vec![MissingFieldSpec {
-                        field: "sex".to_string(),
-                        expected: "string ('male' | 'female'; required for chadsvasc variant)"
-                            .to_string(),
-                    }],
-                )
-            })?;
+            let sex = input.sex.ok_or_else(missing_sex_error)?;
             let total = non_sex_score + u8::from(sex == Sex::Female);
             (
                 "CHA2DS2-VASc",
@@ -245,7 +250,6 @@ fn evaluate_core(input: &ChadsVascInput) -> Result<ChadsVascCore, StratifyError>
         total,
         non_sex_score,
         sex_for_breakdown,
-        cohort_idx,
         lone_female,
         risk_tier,
         risk_estimate,
@@ -256,13 +260,7 @@ fn evaluate_core(input: &ChadsVascInput) -> Result<ChadsVascCore, StratifyError>
 /// Zero-allocation compact CHA2DS2-VASc / CHA2DS2-VA calculation (skips breakdown, notes, and citations).
 pub fn calculate_compact(input: &ChadsVascInput) -> Result<CompactScoreResult, StratifyError> {
     let core = evaluate_core(input)?;
-    let mut flags = Vec::new();
-    if core.lone_female {
-        flags.push(Cow::Borrowed("female_sex_modifier_alone_low_risk"));
-    }
-    if input.hcm_or_amyloidosis {
-        flags.push(Cow::Borrowed("hcm_or_amyloidosis_anticoagulation_override"));
-    }
+    let flags = collect_flags(core.lone_female, input.hcm_or_amyloidosis);
     Ok(CompactScoreResult {
         score_id: Cow::Borrowed("chadsvasc"),
         variant: Some(Cow::Borrowed(input.variant.as_str())),
@@ -283,9 +281,7 @@ pub fn calculate_compact(input: &ChadsVascInput) -> Result<CompactScoreResult, S
 /// Calculates the CHA2DS2-VASc (0-9) or 2024 ESC CHA2DS2-VA (0-8) score for non-valvular atrial fibrillation stroke risk stratification.
 pub fn calculate(input: &ChadsVascInput) -> Result<ScoreResult, StratifyError> {
     let core = evaluate_core(input)?;
-    let _ = core.cohort_idx;
-
-    let mut flags = Vec::new();
+    let flags = collect_flags(core.lone_female, input.hcm_or_amyloidosis);
     let mut notes = Vec::new();
     match input.variant {
         ChadsVascVariant::ChadsVasc => {
@@ -308,7 +304,6 @@ pub fn calculate(input: &ChadsVascInput) -> Result<ScoreResult, StratifyError> {
     }
 
     if core.lone_female {
-        flags.push(Cow::Borrowed("female_sex_modifier_alone_low_risk"));
         notes.push(Cow::Borrowed(
             "Female sex alone (age <65, 0 non-sex risk factors) yields score 1, but sex is an age-dependent risk modifier rather than a standalone risk factor (~0.2% annual ischemic stroke risk per Friberg et al. 2012).",
         ));
@@ -321,7 +316,6 @@ pub fn calculate(input: &ChadsVascInput) -> Result<ScoreResult, StratifyError> {
     }
 
     if input.hcm_or_amyloidosis {
-        flags.push(Cow::Borrowed("hcm_or_amyloidosis_anticoagulation_override"));
         notes.push(Cow::Borrowed(
             "Hypertrophic cardiomyopathy (HCM) or cardiac amyloidosis carries high inherent thromboembolic risk (>2%/year); per 2023 ACC/AHA (Class 1) and 2024 ESC guidelines, oral anticoagulation is recommended irrespective of numeric CHA2DS2-VASc / CHA2DS2-VA score.",
         ));

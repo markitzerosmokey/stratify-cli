@@ -375,29 +375,23 @@ fn stratify(
     flags: &mut Vec<Cow<'static, str>>,
     notes: Option<&mut Vec<Cow<'static, str>>>,
 ) -> (RiskTier, &'static str, &'static str) {
-    match total {
+    let stratified = match total {
         0..=3 => stratify_low_numeric(variant, troponin, ecg, flags, notes),
-        4..=6 => {
-            if troponin == TroponinLevel::MarkedlyElevated {
-                flags.push(Cow::Borrowed("markedly_elevated_troponin"));
-            }
-            (
-                RiskTier::Moderate,
-                "16.6% 6-week MACE risk (Backus et al. 2013; 12.0%-16.6% across validation cohorts)",
-                "Moderate short-term MACE risk. Admit or observe for serial troponins, cardiology/inpatient evaluation, and non-invasive or invasive ischemia testing.",
-            )
-        }
-        _ => {
-            if troponin == TroponinLevel::MarkedlyElevated {
-                flags.push(Cow::Borrowed("markedly_elevated_troponin"));
-            }
-            (
-                RiskTier::High,
-                "50.1% 6-week MACE risk (Backus et al. 2013; 50.1%-65.0% across validation cohorts)",
-                "High short-term MACE risk. Urgent hospital admission, cardiology consultation, and consideration for early invasive coronary strategy.",
-            )
-        }
+        4..=6 => (
+            RiskTier::Moderate,
+            "16.6% 6-week MACE risk (Backus et al. 2013; 12.0%-16.6% across validation cohorts)",
+            "Moderate short-term MACE risk. Admit or observe for serial troponins, cardiology/inpatient evaluation, and non-invasive or invasive ischemia testing.",
+        ),
+        _ => (
+            RiskTier::High,
+            "50.1% 6-week MACE risk (Backus et al. 2013; 50.1%-65.0% across validation cohorts)",
+            "High short-term MACE risk. Urgent hospital admission, cardiology consultation, and consideration for early invasive coronary strategy.",
+        ),
+    };
+    if troponin == TroponinLevel::MarkedlyElevated {
+        flags.push(Cow::Borrowed("markedly_elevated_troponin"));
     }
+    stratified
 }
 
 fn stratify_low_numeric(
@@ -625,6 +619,12 @@ mod tests {
                 .iter()
                 .any(|f| f == "elevated_troponin_overrides_low_heart_score")
         );
+        assert!(
+            marked_res
+                .flags
+                .iter()
+                .any(|f| f == "markedly_elevated_troponin")
+        );
 
         let mut trop_mild = base_heart();
         trop_mild.troponin = TroponinLevel::MildlyElevated;
@@ -662,6 +662,12 @@ mod tests {
                 .flags
                 .iter()
                 .any(|f| f == "elevated_troponin_with_low_classic_heart_score")
+        );
+        assert!(
+            classic_res
+                .flags
+                .iter()
+                .any(|f| f == "markedly_elevated_troponin")
         );
     }
 

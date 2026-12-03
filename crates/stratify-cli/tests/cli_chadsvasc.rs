@@ -87,6 +87,7 @@ fn chadsvasc_compact_and_select_modes_including_flags() {
     let compact: Value = serde_json::from_slice(&compact_out).unwrap();
     assert_eq!(compact["variant"], "chadsvasc");
     assert_eq!(compact["score"], 2.0);
+    assert_eq!(compact["flags"], serde_json::json!([]));
     assert!(compact.get("breakdown").is_none());
     assert!(compact.get("disclaimer").is_some());
 
